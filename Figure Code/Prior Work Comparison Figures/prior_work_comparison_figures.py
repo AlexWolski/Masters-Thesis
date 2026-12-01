@@ -8,7 +8,7 @@ from PIL import Image
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 
 SEEN_RESULTS = [
-    ("CSG-CRN", 0.534, 26.27, 0.6687),
+    ("CSG-CRN", 0.413, 25.06, 0.6885),
     ("SuperDec", 0.622, 31.84, 0.5561),
     ("CAPRI-Net", 0.724, 31.40, 0.5993),
     ("BSP-Net", 0.761, 32.77, 0.5913),
@@ -16,7 +16,7 @@ SEEN_RESULTS = [
 ]
 
 UNSEEN_RESULTS = [
-    ("CSG-CRN", 1.393, 42.03, 0.3435),
+    ("CSG-CRN", 0.859, 34.30, 0.3923),
     ("SuperDec", 1.211, 42.23, 0.3317),
     ("CAPRI-Net", 2.687, 54.89, 0.3036),
     ("BSP-Net", 3.703, 73.88, 0.2407),
