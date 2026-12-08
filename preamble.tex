@@ -1,0 +1,166 @@
+\usepackage{amsmath,amsthm, amsfonts, amssymb, amsxtra, amsopn}
+\usepackage{pgfplots}
+%\usepgfplotslibrary{colormaps}
+\pgfplotsset{compat=1.13}
+\usepackage{pgfplotstable}
+\usepackage{graphicx,grffile}
+\usepackage{multirow}
+%\usepackage{tabu}
+%\usepackage{algorithmic}
+%\usepackage{longtable}
+\usepackage{booktabs}
+%\usepackage{algorithm}
+%\usepackage{algorithmicx}
+%\usepackage{algpseudocode}
+\usepackage{listings}
+\usepackage{cmap}
+\usepackage{colortbl}
+\usepackage{adjustbox}
+\usepackage{epsfig}
+
+%\usepackage{dutchcal}
+
+\usepackage[tableposition=top,font=small,skip=5pt,width=\textwidth]{caption}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\usepackage{subcaption}
+\usepackage{makecell} 
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%\usepackage{dutchcal}
+
+\usepackage[explicit]{titlesec}
+
+%\usepackage{tabularx}
+%\newcolumntype{Y}{>{\centering\arraybackslash}X}
+
+%\usepgfplotslibrary{external} 
+%\tikzexternalize[prefix=TikzPictures/]
+
+%\usepackage{subfigure}
+
+\def\rrr#1{{\color{red}#1}}
+\def\urrr#1{\underline{\color{red}#1}}
+\def\ggg#1{{\color{dkgreen}#1}}
+\def\bbb#1{{\color{blue}#1}}
+
+%\usepackage{adjustbox}
+
+%\def\nest{{\mathcal{n}}}
+\def\nest{{\mbox{\texttt{nesterov}}}}
+\def\mom{{m}}
+\def\calN{{\cal N}}
+\def\centroid#1{\mbox{centroid}(#1)}
+\def\distortion#1{\mbox{distortion}_{#1}}
+\def\hh{\hspace*{0.25in}}
+
+%\usepackage{pslatex}
+
+\PassOptionsToPackage{hyphens}{url}
+%\usepackage{hyperref}
+%\hypersetup{colorlinks=true,linkcolor=black,citecolor=black,urlcolor=black,filecolor=black}
+
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue,filecolor=black}
+\hypersetup{pdfpagemode=UseNone,pdfstartview=}
+
+%\usepackage[T1]{fontenc}
+%\usepackage[tableposition=top]{caption}
+% Top=1.25 inches - 0.05 inches for the header.
+%
+%\definecolor{dkgreen}{rgb}{0.01,0.75,0.24}
+\definecolor{darkgreen}{rgb}{0.125,0.5,0.169}
+%\definecolor{green}{rgb}{0.125,0.5,0.169}
+%\definecolor{green}{rgb}{0.59, 0.29, 0.0}
+%\definecolor{burntumber}{rgb}{0.54, 0.2, 0.14}
+
+\usepackage{enumitem}
+\setlist[itemize]{noitemsep, topsep=0pt}
+
+\advance\oddsidemargin by -0.375in
+\advance\textwidth by 0.75in
+
+\advance\topmargin by -0.45in
+\advance\textheight by 0.9in
+
+%\subfigtopskip=0pt
+%\subfigcapskip=0pt
+%\subfigbottomskip=0pt
+
+% eref puts parenthesis around reference, like "equation (1)"
+\def\eref#1{(\ref{#1})}
+
+\long\def\symbolfootnotetext[#1]#2{\begingroup%
+\def\thefootnote{\fnsymbol{footnote}}\footnotetext[#1]{#2}\endgroup}
+
+\newcommand\dunderline[3][-1pt]{{%
+  \sbox0{#3}%
+  \ooalign{\copy0\cr\rule[\dimexpr#1-#2\relax]{\wd0}{#2}}}}
+\def\uuu{\kern-1pt\dunderline{0.75pt}{\phantom{M}}}
+
+% makes nice-sized superscripts/subscripts
+\DeclareMathOperator{\thth}{th}
+\DeclareMathOperator{\AUC}{AUC}
+\DeclareMathOperator{\MLP}{MLP}
+\DeclareMathOperator{\AGG}{AGG}
+\DeclareMathOperator{\DN}{d_N}
+\DeclareMathOperator{\degree}{degree}
+\DeclareMathOperator{\drift}{drift}
+\DeclareMathOperator{\control}{control}
+\DeclareMathOperator{\train}{train}
+\DeclareMathOperator{\test}{test}
+\DeclareMathOperator{\dc}{data center}
+\DeclareMathOperator{\tot}{total}
+\DeclareMathOperator{\gpu}{gpu}
+\DeclareMathOperator{\cpu}{cpu}
+\DeclareMathOperator{\ram}{ram}
+\DeclareMathOperator{\Loss}{L}
+\DeclareMathOperator{\SDF}{SDF}
+\DeclareMathOperator{\clamp}{clamp}
+\DeclareMathOperator{\surface}{surface}
+\DeclareMathOperator{\primitive}{primitive}
+\DeclareMathOperator{\total}{total}
+\DeclareMathOperator{\smin}{smin}
+\DeclareMathOperator{\smax}{smax}
+\DeclareMathOperator{\IoU}{IoU}
+\DeclareMathOperator{\reconstruction}{reconstruction}
+\DeclareMathOperator{\MSE}{MSE}
+\DeclareMathOperator{\LOG}{LOG}
+\DeclareMathOperator{\SIG}{SIG}
+\DeclareMathOperator{\ellipsoid}{ellipsoid}
+\DeclareMathOperator{\cuboid}{cuboid}
+\DeclareMathOperator{\cylinder}{cylinder}
+\DeclareMathOperator{\CD}{CD}
+\DeclareMathOperator{\EMD}{EMD}
+\DeclareMathOperator{\target}{target}
+\DeclareMathOperator{\recon}{recon}
+\DeclareMathOperator{\missing}{missing}
+\DeclareMathOperator{\filled}{filled}
+\DeclareMathOperator{\excess}{excess}
+\DeclareMathOperator{\Input}{input}
+
+\let\subsubsubsection=\paragraph
+
+\let\ii=\i
+
+\def\kNN{{$k$-NN}}
+\def\zz{\phantom{0}}
+
+\def\fs{\footnotesize}
+\def\un{\underline{\phantom{M}}}
+
+\def\naive{na\"{\ii}ve}
+\def\naively{na\"{\ii}vely}
+\def\Naive{Na\"{\ii}ve}
+\def\vig{Vigen\`{e}re}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\hyphenation{ADWIN}
+\hyphenation{EMBER}
+\hyphenation{Section}
+\hyphenation{Twitter}
+\hyphenation{Figure}
+\hyphenation{Table}
+\hyphenation{Android}
+\hyphenation{scenario}
+\hyphenation{ImageNet}

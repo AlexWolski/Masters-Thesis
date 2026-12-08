@@ -1,0 +1,1522 @@
+\documentclass[12pt]{article}
+
+\input preamble.tex
+
+\title{CSG-CRN: Cascaded Refinement Network for\\3D Shape Learning with Constructive Solid Geometry}
+
+
+\author{Alexander Wolski\footnotemark[1]\ \ \ 
+Mark Stamp\footnotemark[1]\,\,\footnotemark[2]}
+
+
+\begin{document}
+
+\symbolfootnotetext[1]{Department of Computer Science, San Jose State University, San Jose, California, USA}
+\symbolfootnotetext[2]{mark.stamp$@$sjsu.edu}
+
+\maketitle
+
+\abstract
+A long-standing goal of computer vision and geometry processing is to efficiently and accurately reconstruct complex 3D geometry. Deep learning techniques are a popular approach for their ability to automatically generalize features from limited input information. Recent work in deep 3D learning explores the use of Constructive Solid Geometry (CSG) modeling: a method to build complex volumes by combining simple, atomic shape primitives. In this work, we propose the Constructive Solid Geometry Cascaded Refinement Network (CSG-CRN), a model capable of reconstructing complex geometry with higher accuracy than competing work in the domain. We implement an unsupervised autoencoder network to iteratively improve a reconstruction through cascaded refinement. A contrastive encoder network analyzes the differences between target and reconstruction point clouds. Then a Multi-Layer Perceptron (MLP) decoder network predicts multiple shape primitives to refine the reconstruction.
+
+\bigskip
+
+\noindent\textbf{Keywords}: Deep Learning, 3D Reconstruction, Representation Learning, Cascaded Refinement, 
+Constructive Solid Geometry (CSG), Signed Distance Field (SDF)
+
+
+\section{Introduction}
+\label{chap:introduction}
+
+Recent advances in science, technology, and engineering have created a demand for efficient 3D shape reconstruction and analysis. Applications include autonomous navigation, robotics, medicine, augmented reality, and entertainment~\cite{Xiao2020, Xie2022}. These fields require methods to quickly process 3D scenes and accurately reconstruct surfaces from sparse sensor data.
+
+Traditional methods for 3D shape analysis require features to be manually engineered using prior knowledge of a problem. Although engineered features are easy to interpret, the process is laborious and overlooks potentially useful information. Research efforts have since shifted to deep learning techniques that automatically learn the most relevant features~\cite{Bengio2013}. The improved feature extraction allows for more complex and varied reconstructions than is possible using traditional methods. In addition, the learned feature vectors can be applied to analysis problems such as object classification and inference of missing geometry~\cite{Park2019}.
+
+One of the primary challenges in applying deep learning to 3D reconstruction is selecting a suitable representation for the inputs and outputs of a neural network. The representation must be concise enough for effective training while retaining enough information for an accurate reproduction. Related work employs a variety of 3D representations, each with unique benefits and challenges~\cite{Xiao2020}. These representations are further discussed in the \nameref{chap:related_work} section.
+
+Recent work~\cite{Kania2020,Ren2021,Sharma2018} has explored the use of Constructive Solid Geometry (CSG) in deep learning. A CSG model defines a volume as a composition of simple shape primitives. Primitives are combined using boolean operations such as union, difference, and intersection as seen in Figure~\ref{fig:boolean_operations}. Each primitive is transformed using translation, rotation, and scaling operations. The available primitive shapes are restricted to a predefined set of manifold surfaces. CSG models are more compact than other 3D representations. And by virtue of their construction, all CSG models are continuous and manifold surfaces bounding an interior volume. Additionally, editing a CSG model is convenient since each constituent primitive can be independently modified~\cite{Hughes2013}.
+
+\begin{figure}[!htb]
+	\centering
+	\begin{subfigure}[t]{0.25\textwidth}
+		\centering
+		\includegraphics[width=\linewidth]{Images/Union}
+		\caption{Union}
+	\end{subfigure}
+	\hh
+	\begin{subfigure}[t]{0.25\textwidth}
+		\centering
+		\includegraphics[width=\linewidth]{Images/Difference}
+		\caption{Difference}
+	\end{subfigure}
+	\hh
+	\begin{subfigure}[t]{0.25\textwidth}
+		\centering
+		\includegraphics[width=\linewidth]{Images/Intersect}
+		\caption{Intersect}
+	\end{subfigure}%
+	\caption{Three boolean operations applied to two spheres: (a) union operation includes points encompassed by either sphere, (b) difference operation includes points encompassed exclusively by the first sphere, (c) intersect operation includes points encompassed by both spheres simultaneously.}
+	\label{fig:boolean_operations}
+\end{figure}
+
+CSG and related primitive fitting techniques are topics of interest as they resemble Biederman's Recognition-by-Components theory~\cite{Biederman1987} for how humans comprehend 3D shapes. The theory suggests that the human brain deconstructs scenes into simple volumes called geons. Every brain is said to recognize the same set of~36 geon primitives when processing volumes~\cite{Biederman1987}. Due to their similarity, researchers have suggested that the Recognition-by-Components theory sets a positive precedent for the use of CSG in deep learning~\cite{Sharma2018}.
+
+Prior work~\cite{Kania2020, Ren2021} represents CSG primitives as Signed Distance Fields (SDFs). An SDF is a mathematical function that implicitly defines the surface of a volume. Given a query point, an SDF returns the shortest distance from the query point to the represented surface. This distance is positive~$+$ when the point is outside of the volume and negative~$-$ when the point is inside. We define the surface as the set of all input points for which the SDF returns~0 (i.e., the zero-level set). An example of a 2D SDF is illustrated in Figure~\ref{fig:sdf_box}. The implicit nature of SDFs results in smooth, detailed, and continuous surfaces~\cite{Park2019}. And the boolean operations required for CSG construction are easily applied to SDFs.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[scale=0.2]{Images/SDF Box}
+	\caption{Visualization of the SDF of a 2D box. The surface of the box is depicted in black, the exterior in green, and the interior in red. Points farther from the surface are colored darker. Each of the white isolines consists of points that are equidistant from the surface.}
+	\label{fig:sdf_box}
+\end{figure}
+
+There are several benefits to using CSG models for deep 3D reconstruction. The low dimensionality of a CSG model allows for more efficient training of neural networks. The continuous and watertight surfaces produced by CSG models are visually pleasing. And a key benefit missing from most representations is an easily modifiable format.
+
+However, there are also several challenges in using CSG models. The first difficulty is that the implicit SDF shapes need to be discretized before being fed through a neural network or computing accuracy metrics. The extra step adds complexity and computational overhead. The second difficulty is that the lack of uniqueness in CSG models makes them unsuited for supervised learning. With CSG modeling, an L-shaped prism can be constructed by either taking the union of two small cuboids or subtracting a small cuboid from a large cuboid~\cite{Hughes2013}. While both constructions are equally optimal, only one can be used as the ground-truth label. Selecting only one of many possible constructions as the ground truth restricts the solution space and inhibits training. Lastly, the boolean operations used in CSG modeling have a tendency to create sharp seams at the intersection between primitives. There are methods for blending primitives to reduce seams, but the added feature comes at the cost of network complexity. Figure~\ref{fig:primitive_blending} depicts a CSG model both with and without primitive blending enabled.
+
+\begin{figure}[!htb]
+	\centering
+	\begin{subfigure}[t]{0.4\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{Images/Face without blending}
+		\caption{Without blending}
+	\end{subfigure}
+	\hh
+	\begin{subfigure}[t]{0.4\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{Images/Face with blending}
+		\caption{With blending}
+	\end{subfigure}
+	\caption{Demonstration of the importance of primitive blending for modeling organic shapes such as faces using CSG~\cite{Quilez2013}.}
+	\label{fig:primitive_blending}
+\end{figure}
+
+Prior work~\cite{Kania2020,Ren2021} successfully implements CSG-based reconstruction algorithms using unsupervised learning. While succeeding in representing simple geometry, these works fail to incorporate primitive blending to address the poor reconstruction quality of smooth surfaces. Furthermore, these models generate a small number of primitives. The CSG-Stump architecture~\cite{Ren2021} supports a maximum output of~256 total primitives in the paper, of which a subset is selected for use in reconstruction. This number is sufficient to represent simple 3D shapes but fails to capture the details in more complex geometry. Although the architecture can be scaled up, the network complexity, memory requirements, and training time increase non-linearly with the output size~\cite{Ren2021}.
+
+To address these shortcomings, we propose the Constructive Solid Geometry Cascaded Refinement Network (CSG-CRN): a novel architecture for iteratively generating CSG reconstructions. This is achieved using cascaded refinement, wherein a network recursively improves upon its own output to achieve high reconstruction quality with a small architecture. CSG-CRN is an autoencoder network that takes point clouds as input and predicts SDF primitives. The contrastive encoder network generates a feature vector for the difference between the target geometry and the current reconstruction. Then the Multi-Layer Perceptron (MLP) decoder network generates SDF primitives to refine the reconstruction. The output parameters include a blending factor to better represent smooth, organic surfaces. The reconstruction can be fed back into the CSG-CRN network for an arbitrary number of iterations to continue refining the reconstruction. We show that our cascaded refinement model achieves higher accuracy metrics than previous work in unsupervised, general, structured 3D reconstruction. To our knowledge, this is the first approach that applies cascaded refinement to the synthesis of CSG models.
+
+The outline of this paper is as follows. The next section, \nameref{chap:related_work}, reviews the 3D representations and neural architectures used in prior work. The \nameref{chap:background} section explains the mathematics of SDFs and the algorithms and accuracy metrics used in our method. In the \nameref{chap:csg_crn} section, we provide a high-level view of the CSG-CRN architecture. The technical details of our implementation are provided in the \nameref{chap:implementation} section. The \nameref{chap:experiments_and_results} section contains the procedures and results for each experiment. The \nameref{chap:discussion} section discusses insights gained from the experiment results. A real-world use case of CSG-CRN is demonstrated in the \nameref{chap:real_world_use} section. The \nameref{chap:conclusion} section summarizes our findings and discusses potential future work. Lastly, the \nameref{chap:data_availability} section provides links to the source code, datasets, and trained model weights.
+
+
+\section{Related~Work}
+\label{chap:related_work}
+
+In this section, we review prior work in 3D shape learning. The sections are organized into the six most common 3D representation formats. There are a multitude of methods for digitally representing a 3D volume, each with different benefits and challenges. We analyze the prior works to inform and inspire the design of CSG-CRN.
+
+
+\subsection{Point~Cloud}
+\label{sec:point_cloud}
+
+A point cloud is a set of unordered 3D coordinates sampled from an object's surface. Point clouds are unstructured and lack topological data, yet provide information about a surface~\cite{Xiao2020}. Figure~\ref{fig:point_cloud_cup} shows an example of a point cloud representing a 3D shape. The simplicity of point clouds makes them easy to acquire using 3D scanning technologies such as LIDAR and photogrammetry~\cite{Leberl2010}. Photogrammetry is an algorithm that uses multiple photos taken from different angles to triangulate points on a surface. Photogrammetry scans are highly accessible since they can be performed using just a smartphone~\cite{Micheletti2015}.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[scale=0.2]{Images/Point Cloud Cup}
+	\caption{Point cloud representation of a coffee cup. The spheres are stylized depictions of 3D points.}
+	\label{fig:point_cloud_cup}
+\end{figure}
+
+Despite their accessibility, point clouds did not see use in deep 3D learning until~2017~\cite{Xiao2020}. Extracting surface features from point clouds is challenging since the points are unordered. A point cloud model must be invariant to the~$n!$ permutations of a size~$n$ point cloud. Ordering the set does not reduce complexity since the relative positions of three-dimensional points cannot be encoded in a one-dimensional ordered set~\cite{Qi2017}. The~2017 work PointNet~\cite{Qi2017} is the first to tackle this challenge. The architecture relies on symmetric functions to provide point invariance. PointNet extracts features from a point cloud using MLPs to perform shape classification and part segmentation. The encoder network consists of two transform layers, two MLP subnetworks, and a max pooling layer. The transform layers align the input to make the model invariant to rigid transformations such as translation and rotation. The first MLP network takes an~$n \times 3$ input matrix containing the coordinates of~$n$ points. This network analyzes each point separately and encodes the local structure into an~$n \times 64$ feature vector. The local features are fed through a second MLP network and a max pooling layer to generate a~$1 \times 1{,}024$ global feature vector. Max pooling was chosen since it is a symmetric function invariant to input order. The shape classification model relies on only the global features while the part segmentation model uses both local and global features~\cite{Qi2017}. PointNet proved that features can be extracted directly from point clouds and established a foundation for subsequent work.
+
+Follow-up work~\cite{Li2018,Wu2019,Xu2018} implements Convolutional Neural Networks (CNNs) instead of MLPs to encode points. While the PointNet architecture has a layer for local features and a layer for global features, CNNs are designed with many feature layers of varying resolution. The increased number of layers enables CNN-based models to better analyze hierarchical data than MLP-based models. As a result, the subsequent works that implement CNN models surpass PointNet in both shape classification and part segmentation accuracy~\cite{Wu2019}.
+
+Further work~\cite{Achlioptas2018,Fan2017} demonstrates that deep learning models can be trained to generate a point cloud reconstruction as an output. The model presented in~\cite{Fan2017} analyzes a 2D image of an object and generates a cloud of~1,024 points to represent its surface. The model is also capable of inferring occluded parts of an input. CNNs are used for both the image encoder and point cloud decoder. The model in~\cite{Achlioptas2018} uses the PointNet encoder as a base and adds a fully connected MLP decoder network to generate a point cloud. The work experiments with two architectures. The first is an autoencoder network trained using a loss function. The second is a Generative Adversarial Network (GAN) that uses the autoencoder network as a generator alongside an MLP discriminator. Both architectures demonstrate strong results, with the autoencoder slightly outperforming the GAN.
+
+
+\subsection{Polygon~Mesh}
+\label{sec:polygon_mesh}
+
+Mesh-based models consist of an unordered set of vertices connected by two-dimensional polygons. Unlike point clouds, meshes can represent surface topology and details~\cite{Xiao2020}. Figure~\ref{fig:mesh_cup} shows an example of a triangle mesh representing a 3D shape. Polygon meshes are a popular representation in computer graphics for their visual fidelity and fast rendering speed~\cite{Watt1996}. Another unique benefit is that meshes are easy to deform and animate~\cite{Wang2018}. These qualities make mesh-based models ideal for video games, virtual reality, and film~\cite{Nash2020}. One downside is that meshes cannot be directly acquired using 3D scanners. This problem is circumvented by using surface reconstruction techniques to generate meshes from point cloud scans~\cite{Yuan2022}.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[scale=0.2]{Images/Mesh Cup}
+	\caption{Triangle mesh representation of a coffee cup. The black lines depict the connecting edges between vertices.}
+	\label{fig:mesh_cup}
+\end{figure}
+
+The prevalence of polygon meshes has motivated many mesh-based deep learning models. Since the structure of a polygon mesh is complex, these models adopt unique architectures to simplify the problem. To directly process polygon meshes, models such as FeaStNet~\cite{Verma2018} and MeshCNN~\cite{Hanocka2019} employ Graph Convolutional Networks (GCNs). A mesh can be seen as a directed graph of interconnected nodes. This enables graph-based methods such as GCNs to directly consume meshes as input. While a traditional CNN applies filters to a group of pixels in an image, a GCN applies filters to a group of nodes or edges in a graph. Like CNNs, GCNs support pooling operations to extract features from a mesh~\cite{Verma2018}. In addition to pooling operations, MeshCNN introduces graph-based unpooling operations to increase the resolution of a mesh.
+
+Techniques to generate meshes are more varied. AtlasNet~\cite{Groueix2018} employs an MLP to reconstruct a point cloud using multiple mesh patches. The model starts with flat planes as a template. The planes are deformed and stitched together to represent the surface of the point cloud. This papier-m{\^a}ch{\'e} approach is efficient but does not produce a continuous surface~\cite{Groueix2018}. Pixel2Mesh~\cite{Wang2018} and Point2Mesh~\cite{Hanocka2020} both deform a 3D template mesh through cascaded refinement to represent the input. Instead of a flat plane, Pixel2Mesh and Point2Mesh start with a rough approximation shape. The template is deformed in a coarse-to-fine manner with the resolution of the template mesh increasing each iteration. Starting with a lower resolution allows the model to quickly build a rough approximation of the shape. Then the resolution is gradually increased to allow for finer adjustments. Working with the minimum required resolution for any given iteration greatly improves the efficiency of these models. Unlike AtlasNet, Pixel2Mesh and Point2Mesh are guaranteed to generate manifold surfaces since the initial shape template is manifold. A limitation of current deformation-based models is their inability to represent arbitrary topologies. Models with no means to merge or remove geometry cannot create holes in the template mesh~\cite{Hanocka2020,Wang2018}.
+
+PolyGen~\cite{Nash2020} takes the most direct approach to generating 3D meshes. A vertex generation network predicts a variable number of vertices to represent the input. The vertices are then fed to a face generation network that best connects the vertices with edges and faces. Both networks are implemented as transformers~\cite{Nash2020}. Similar to a Long Short-Term Memory (LSTM) network or a Recurrent Neural Network (RNN), a transformer consumes and produces sequential data. However, unlike an RNN or LSTM, the innovative architecture of a transformer network allows the outputs to be computed in parallel. This not only makes training and running the network faster, but also enables longer input and output sequences~\cite{Vaswani2017}. Transformers have a fixed output size, so the authors include a stopping token to the output parameters of the vertex network to allow for variable-size meshes. The maximum resolution of the output mesh is~1,200 vertices and~800 faces. Because PolyGen directly generates meshes, it can represent geometric shapes with far fewer polygons than competing models. The biggest limitation of PolyGen is its small output resolution. The computational cost of a transformer network increases quadratically with sequence length. Despite some optimizations, the transformer networks are too inefficient at scale to generate more detailed meshes. Due to this limitation, PolyGen is focused on representing simple geometric shapes using the minimum number of polygons~\cite{Nash2020}.
+
+The polygon mesh is one of the most convenient 3D formats. However, deep learning models struggle to generate meshes due to their non-Euclidean nature. Existing models are either limited in output detail or suffer from a small output resolution.
+
+
+\subsection{Occupancy~Grid}
+\label{sec:occupancy_grid}
+
+An occupancy grid, also known as a voxel grid, discretizes 3D space into a regular grid of voxels. Each voxel stores a probability that it is occupied or vacant. A volume represented by a set of occupied voxels is called an occupancy map. There are several variations that store different values in the voxels. A binary occupancy grid stores binary values instead of probabilities~\cite{Konolige1997}. Some variations also add a parameter for voxels with an unknown state~\cite{Ahmed2018}. Figure~\ref{fig:voxel_cup} shows an example of a binary occupancy grid representing a 3D shape.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[scale=0.2]{Images/Voxel Cup}
+	\caption{Voxel grid representation of a coffee cup.}
+	\label{fig:voxel_cup}
+\end{figure}
+
+The first work to apply occupancy grids in deep learning is 3D ShapeNets~\cite{Wu2015}. The ShapeNets model takes a four-channel RGB-D image as input. In addition to red, green, and blue color values, RGB-D images store the distance from the camera to the scene at each pixel. The RGB-D images are converted to an occupancy map as a preprocessing step. The input occupancy map dimensions are~$30^3$ voxels with~3 voxels of padding on all sides of the object. Parts of the scene are occluded in a single-view RGB-D image. To accommodate for this, the authors add a third ``occluded'' state to each voxel in addition to the ``vacant'' and ``occupied'' states~\cite{Wu2015}.
+
+The voxel representation is then fed into a modified Deep Belief Network (DBN) that the authors call a Convolutional Deep Belief Network (CDBN)~\cite{Wu2015}. DBNs offer several advantages over traditional neural networks, including more efficient learning and the ability to pre-train on unlabeled datasets. A DBN is composed of multiple Restricted Boltzmann Machines (RBMs) that are stacked such that the hidden layer of one RBM becomes the visible layer of the next~\cite{Aljabery2020}. Each RBM layer is trained to represent the data in the previous layer. Earlier RBMs learn low-level features while later RBMs learn high-level features. The features encoded in the last layer of the DBN can then be decoded using other machine learning techniques~\cite{McAfee2008}. The ShapeNets CDBN architecture adds convolution operations to a standard DBN to make it compatible with 3D inputs. The ShapeNets model was trained using contrastive divergence for unsupervised pre-training and a method similar to the wake-sleep algorithm for supervised fine-tuning. The resulting feature vector is then fed to a Support Vector Machine (SVM) to perform shape classification~\cite{Wu2015}.
+
+VoxNet~\cite{Maturana2015} improves upon ShapeNets with a 3D CNN architecture. It is simple in theory to extend a 2D image processing CNN to handle 3D occupancy grids. In practice, however, the increased memory and computational requirements added by the extra spatial dimension pose a challenge. Due to these restrictions, the VoxNet architecture limits the input size to a grid of~$32^3$ voxels. The voxel input is fed through a network consisting of two convolution layers, one pooling layer, and two fully-connected layers to produce class label predictions. To better capture fine details, VoxNet implements a multi-resolution architecture by combining two such networks. The networks are identical but are fed different inputs. Each voxel in the coarse input represents a volume of~$0.2\text{m}^3$ while each voxel of the fine input represents~$0.1\text{m}^3$. Both inputs share the same dimensions but the coarse input captures a larger volume than the fine input. The outputs of both networks are then combined to produce a final class prediction. The VoxNet architecture is easier to train than ShapeNets since it contains ten times fewer parameters. VoxNet also outperforms ShapeNets in classification accuracy~\cite{Maturana2015}.
+
+Seeing as the main drawback of occupancy grids is the high computational demand, several works focus on optimization. The authors of LightNet~\cite{Zhi2017} optimize using a multi-task learning approach. This is a technique where a single model is trained to solve multiple tasks at once. In doing so, the model avoids overfitting and learns to extract general features. In the case of LightNet, the model is trained to predict the shape class and orientation of an input occupancy map. LightNet enjoys performance improvements over VoxNet but is still constrained to an input resolution of~$32^3$ voxels~\cite{Zhi2017}. 
+
+Instead of a direct optimization of the model, Octree Generating Networks (OGN)~\cite{Tatarchenko2017} optimize the data format. The methods discussed thus far store each voxel of the occupancy grid in a dense array. Contiguous arrays are simple to process but waste memory by storing redundant data. OGN compresses the input occupancy grid using an octree data structure. The root node contains~8 child nodes representing the~8 octants of a volume. Each octant either terminates as a leaf node or contains~8 additional child nodes that subdivide the voxel further. This spatial partitioning scheme efficiently stores groups of similar voxels and reduces the format size. OGN is a self-supervised convolutional decoder network that uses the octree format. A number of conventional 3D CNN layers are used to decode a feature vector into a coarse binary occupancy map. At this stage, the occupancy map is stored as a dense array. The resolution of the initial reconstruction is improved using a novel propagation layer. Rather than applying an up-convolution to the entire occupancy map, this propagation layer targets a subset of voxels that need refinement. The propagation layer subdivides the selected voxels, predicts binary occupancy values for the subdivisions, and outputs the result as an octree. Multiple propagation layers are used to progressively increase the output resolution. The data compression enables resolutions up to~$512^3$ voxels on consumer hardware. A downside to this technique is the added complexity needed to support octrees. The octree structure is implemented as a hash table for quick lookup. If this hash table is not available during runtime, the efficiency improvements are lost. And despite the extensive optimization, OGN can take almost a week to train at higher resolutions~\cite{Tatarchenko2017}.
+
+Occupancy grids provide rich volumetric data for object classification and reconstruction tasks. While prior work implements occupancy map representations with great success, the computational cost remains a limiting factor in their applicability.
+
+
+\subsection{2D Projection}
+\label{sec:2d_projection}
+
+A 3D object can be projected onto a 2D image while maintaining key features for computer vision tasks. Removing a spatial dimension reduces the computational requirements and improves efficiency. The downside is that useful features are lost in the projection. Different types of projections have varying levels of accessibility and feature quality~\cite{Ahmed2018}. Figure~\ref{fig:depth_map_cup} shows an example of a depth map image representing a 3D shape.
+
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[scale=0.2]{Images/Depth Map Cup}
+	\caption{Depth map representation of a coffee cup. Points closer to the camera are colored green and points farther from the camera are colored blue.}
+	\label{fig:depth_map_cup}
+\end{figure}
+
+The most common projection is an RGB image, which can be created using a digital camera or by rendering a 3D object. Prior work~\cite{Choy2016, Smith2018,Su2015,Zhu2014} uses CNNs to extract features from a sequence of multi-view RGB images. Processing multiple viewpoints of an object provides context that would otherwise be occluded from a single viewpoint. The extracted features are descriptive enough for use in object classification and reconstruction tasks. The caveat is that each input image requires an additional pass of the encoder network. Adding more input images to a model can improve its accuracy at the cost of more processing. Further work~\cite{Fan2017,Genova2020,Niu2018,Pan2019,Wang2018} manages to complete the same tasks using a single-view model. Restricting the input to one image reduces the encoder workload and makes the model more accessible. The network complexity, however, increases to compensate for the missing features. A single-view encoder network must be invariant to the orientation of the image and perform the same analysis using fewer features. Instead of multiple images,~\cite{Cao2017,Sfikas2017,Shi2015} use panoramic images to capture an object from all sides. The models in~\cite{Sfikas2017,Shi2015} project the object onto a cylinder while the model in~\cite{Cao2017} projects onto a sphere. Panoramic images encode the same features as a sequence of multi-view images but in a more compact format. The models in~\cite{Cao2017,Genova2020,Sfikas2017,Shi2015,Zhu2014} operate on depth maps, which capture depth information instead of color. Each pixel of a depth map encodes the distance from the camera to the surface of the subject. Depth maps provide more spatial information than an RGB image but omit any lighting, color, or texture information.
+
+The application of 2D projections is not limited to feature extraction. For example, SurfNet~\cite{Sinha2017} demonstrates that a generative model can be trained to synthesize 2D projections of 3D objects. It is then trivial to convert the result into a 3D object. SurfNet represents shapes using what the authors call a geometry image. Geometry images use an area-preserving spherical projection to capture shapes. Instead of color or depth information, geometry images store the 3D coordinate of each point represented in the image. This format provides rich geometric information while retaining compatibility with traditional CNNs~\cite{Sinha2017}.
+
+A 2D projection provides a simple yet powerful representation for real-time applications. The main limitation is that the details of complex shapes are lost. Additionally, current works are limited to representing manifold and continuous surfaces containing no holes~\cite{Sinha2017}.
+
+
+\subsection{Implicit~Surface}
+\label{sec:implicit_surface}
+
+Implicit surface representations have become a popular research topic in recent years. Neural networks can be trained to define a surface as an implicit function. This representation requires relatively little memory and has no maximum resolution~\cite{Xiao2020}. Figure~\ref{fig:sdf_cup} shows an example of an SDF representing a 3D shape.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[scale=0.2]{Images/SDF Cup}
+	\caption{Visualization of the cross-section of an SDF representing a coffee cup. Points closer to the surface are colored green and points farther from the surface are colored blue. Each isoline consists of points that are equidistant from the surface.}
+	\label{fig:sdf_cup}
+\end{figure}
+
+The~2019 work DeepSDF~\cite{Park2019} popularized the use of implicit surfaces for deep 3D learning. The model proposed in~\cite{Park2019} is trained to represent the SDF for a specified input shape. Given a query point, the network predicts the distance from the query point to the surface of the represented shape. Rather than outputting an SDF, the model itself behaves as the SDF. The architecture consists of a lone decoder network without an accompanying encoder. The authors describe this architecture as an autodecoder. The design is motivated by ITNet~\cite{Tan1995}, which demonstrates that a decoder network can be trained in isolation. The latent vector is initialized with random values and optimized through backpropagation. The omission of an encoder network reduces the number of parameters and speeds up training. Additionally, the autodecoder architecture allows DeepSDF to better infer missing geometry than an autoencoder architecture. The DeepSDF autodecoder is implemented using an MLP network with the latent vector and query point as inputs and a distance value as the output. The dataset contains many shape samples of the same class. Each sample is comprised of a list of query points and their expected SDF values. This dataset is used to train the decoder parameters of the network. Since there is no encoder network, the latent vector must also be generated when training on a shape sample. The decoder parameters can be held constant once trained. However, the latent vector still needs to be optimized for each new input shape before the model can perform inference. DeepSDF is fast to train and produces detailed representations of complex geometry. The autodecoder architecture allows DeepSDF to accurately infer missing geometry and interpolate between latent vectors. The trained model is compact and simple to integrate into other applications~\cite{Park2019}.
+
+Several papers have extended the work of DeepSDF. In~\cite{Gropp2020}, a novel loss function is used to achieve higher fidelity reconstructions. DISN~\cite{Wang2019} modifies the DeepSDF architecture by adding a separate MLP network to encode the query point. And~\cite{Kleineberg2020} implements DeepSDF as a progressively growing GAN architecture. The authors experiment with two types of discriminator network. A 3D CNN is used for the occupancy map discriminator and PointNet is used for the point cloud discriminator. The original DeepSDF decoder network is used as the generator. The resolution of the model is lowest at the start of training. As training progresses, new layers are added to the generator and discriminator networks to increase their resolution. Progressively growing the model resolution helps the model converge faster than if training had started with the high-resolution model~\cite{Kleineberg2020}.
+
+Research has also been conducted on implicit surfaces other than SDFs. Several recent works~\cite{Mescheder2019, Peng2020} train a model to learn an occupancy function. Where an occupancy grid stores the occupancy value for a fixed number of voxels, an occupancy function returns the occupancy value for any given query point. Like an SDF, an occupancy function is an implicit representation with no maximum resolution. The OccNet~\cite{Mescheder2019} architecture relies on existing 3D encoders to extract features from an input shape. The shape features and a set of~$n$ query points are fed to a fully connected network with~5 ResNet blocks. Then the network predicts the occupancy value for each of the~$n$ points. Accepting multiple query points allows the model to be efficiently trained and run in parallel~\cite{Mescheder2019}. The model in~\cite{Peng2020} uses PointNet to encode features for each point of an input point cloud. The features are then projected onto a discretized 2D or 3D grid. A feature vector is created for a query point by interpolating the features for the closest points on the feature grid. Finally, the query point and the interpolated feature vector are processed by an MLP to produce an occupancy value~\cite{Peng2020}.
+
+Not all techniques involve learning an implicit surface directly. The model presented in~\cite{Zheng2021} deforms an input shape to fit a learned template. The model is trained on a single shape class such as chairs. An MLP network learns the SDF of a template that captures the common features of all the chair samples. To represent a specific input chair, an LSTM network produces a set of deformations that transforms the points of the input chair onto the template. Then any SDF queries for the input chair can be transformed and processed with the template SDF function. Using a common template for all samples makes retraining the model on new samples more efficient. The disadvantages are that SDF accuracy deteriorates for query points farther from the surface and shape classes with too much variety result in poor templates~\cite{Zheng2021}.
+
+Implicit surfaces are memory efficient, detailed, and have no resolution limit. They can be learned efficiently using relatively simple architectures. The major drawback of many implicit-surface solutions is that the model itself becomes part of the 3D representation. Once learned, the implicit surface cannot be modified. Algorithms such as Marching Cubes~\cite{Lorensen1987} can be used to convert the implicit surface to a high-resolution polygon mesh~\cite{Xiao2020}. Doing so, however, removes the memory efficiency and resolution benefits that an implicit surface provides.
+
+
+\subsection{Structured~Representation}
+\label{sec:structured_representation}
+
+Both natural and man-made objects are highly structured. Repeating patterns and symmetries appear within individual objects and between objects of the same class. Learning an object's structure can help in better understanding the object and concisely describing its shape. To this end, recent work has experimented with training neural networks to learn structured representations of 3D objects~\cite{Tulsiani2017}. Figure~\ref{fig:csg_cup} shows an example of a CSG model representing a 3D shape.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[scale=0.475]{Images/CSG Cup}
+	\caption{The CSG tree of a coffee cup. The leaves of the tree are SDF primitives which are combined through union~$+$ and subtract~$-$ operations. The primitives being subtracted are colored red.}
+	\label{fig:csg_cup}
+\end{figure}
+
+Early attempts represented object structure using a collection of oriented cuboid primitives. The architecture in~\cite{Tulsiani2017} uses a 3D CNN to encode an occupancy map. Then two fully connected layers predict up to~20 cuboids to reconstruct the input. The model is trained using a reconstruction accuracy loss and an auxiliary loss to reward fewer output cuboids~\cite{Tulsiani2017}. 3D-PRNN~\cite{Zou2017} uses a supervised learning approach. To generate a synthetic dataset, the authors develop an algorithm to parse a cuboid structure from point clouds. The cuboids are then rendered into depth maps and fed to a CNN encoder. An LSTM and a Mixture Density Network (MDN) are used to sequentially predict cuboid primitives. The MDN is a fully connected layer that predicts the mean, standard deviation, weight, and correlation for each parameter of the output primitive. Training is driven by the loss between the predicted structure and synthesized ground truth structure~\cite{Zou2017}. Learning simple cuboid structures allows these methods to recognize different parts of an object. Cuboids alone, however, are not expressive enough to accurately reconstruct all input shapes.
+
+The structure of complex objects can be better described by using a variety of shape primitives. The model in~\cite{Li2019} predicts object structures using four primitives: planes, spheres, cylinders, and cones. A version of the PointNet encoder is used to predict which primitives encompass which points of an input point cloud. These features are then processed by hand-crafted primitive fitting functions to determine the orientation and scale of each primitive. The model is trained on a dataset of Computer-Aided Design (CAD) models primarily composed of planes, spheres, cylinders, and cones. The model is trained end-to-end under the supervision of the CAD dataset~\cite{Li2019}. While effective in predicting simple object structures, primitive fitting methods are ultimately limited by their selection of primitives.
+
+The challenge of limited primitive selection is solved using parameterized primitives that represent an unlimited number of shapes. The models in both~\cite{Paschalidou2019} and~\cite{Paschalidou2020} reconstruct objects using superquadrics. This is a function that can represent cuboids, spheres, cylinders, and everything in between. Both models use the loss between the input and the reconstruction to self-supervise training. These models prove that using superquadrics significantly improves accuracy over using cuboids~\cite{Paschalidou2019}. Even better accuracies can be achieved using more versatile primitives. CvxNet~\cite{Deng2020} uses convex polytopes, or simply convexes, as primitives. A convex is defined as the volume encompassed by a collection of hyperplanes. CvxNet is trained to predict the normal vector and position of the hyperplanes that define each primitive shape. Convexes are simple and can express any basic convex shape, but are inefficient at modeling geometry with concavities~\cite{Deng2020}. This limitation does not apply to the neural primitives introduced in~\cite{Paschalidou2021}. The Neural Parts model uses MLP networks to predict a homeomorphic mapping that transforms a sphere into any target shape. The loss function includes a coverage loss that ensures each neural primitive contributes equally to the reconstruction. Using more primitives results in simple shapes that capture local structures. And using fewer primitives results in complex shapes that represent high-level structures. The ability to capture structures with varying levels of abstraction is useful for meeting the needs of different applications. And the Neural Parts model can extract these structures while achieving high reconstruction accuracy~\cite{Paschalidou2021}. Similar to the implicit surface representations discussed in the previous section, implicitly defined primitives are expressive and compact but are difficult to modify once generated.
+
+CSG representations offer a compromise between the simplicity of primitives that are non-deformable and the accuracy of deformable primitives. Despite using the same simplistic primitives as~\cite{Li2019}, CSG representations can represent concavities and achieve higher reconstruction accuracy by using boolean operations. CSG models are unable to parse structures with the same level of abstraction as methods like~\cite{Paschalidou2021} that use fewer, more descriptive primitives. But the simplicity of CSG models allows them to be more compact and modifiable~\cite{Paschalidou2021}.
+
+CSGNet~\cite{Sharma2018} is the first work to apply machine learning to CSG reconstruction. The authors experiment with both 2D and 3D CSG reconstruction as well as different training methods. The 2D architecture encodes a~$64 \times 64$ 1-bit image using a CNN and predicts a CSG program using a Gated Recurrent Unit (GRU) decoder. The 3D architecture encodes a~$64^3$ voxel input using a 3D CNN and uses a similar GRU decoder. The GRU decoders generate seven commands to form a CSG program. There are three types of command: the first adds a primitive to the reconstruction, the second applies a boolean operation to the previous two primitives, and the third marks the end of the program. The authors generate synthetic 2D and 3D datasets by randomly applying primitives and boolean operations. The CSG programs are then discretized into images and voxel grids for the 2D and 3D datasets respectively. The 2D dataset consists of circle, square, and equilateral triangle primitives while the 3D dataset consists of sphere, cube, and cylinder primitives. The primitives can be positioned and scaled but not rotated. Instead of parameterizing the primitives, the authors encode each combination of shape, position, and scale as a unique primitive. The 2D dataset contains a total of~396 unique primitives. Including the~3 boolean operators and the stop command, there are~400 possible commands. Similarly, the 3D dataset has~6,631 unique primitives and~6,635 possible commands. Each GRU decoder unit predicts the most likely command through a one-hot vector of all available commands. The decoder also implements beam search to improve accuracy. The network can be trained using both supervision from the ground truth samples and unsupervised reinforcement learning driven by reconstruction accuracy. Training exclusively using reinforcement learning did not produce good results, so the authors use it as a refinement step after supervised pre-training. The authors also develop a heuristic algorithm to adjust the positions of the output primitives to further improve accuracy. The nearest neighbor algorithm is used as a performance baseline, which retrieves the CSG program from the training dataset that best represents the test sample. The full CSGNet implementation with reinforcement learning tuning, a beam width of~10, and the heuristic adjustment algorithm shows a marked improvement over the nearest neighbor algorithm. But the model accuracy is far worse than alternate solutions. CSGNet succeeds as a proof of concept demonstrating that CSG can be used successfully in deep learning. It fails as a practical solution to object recognition and reconstruction tasks~\cite{Sharma2018}.
+
+UCSG-Net~\cite{Kania2020} expands upon the work of CSGNet with an improved architecture. UCSG-Net is a fully unsupervised model that is more flexible and accurate than CSGNet. Like CSGNet, UCSG-Net uses either a 2D or 3D convolutional network to encode images or occupancy maps respectively. Unlike CSGNet, the UCSG-Net decoder uses three layers to generate a CSG representation. The primitive parameter prediction layer is an MLP network that predicts the shape, scale, position, and rotation for a fixed number of SDF primitives. The SDF-To-Indicator function layer classifies distances sampled from the SDF primitives as binary occupancy values. Lastly, multiple CSG layers implemented as learnable matrices apply boolean operations to build a CSG representation. The model is trained by minimizing the Mean Squared Error (MSE) reconstruction loss between the occupancy values of the predicted CSG model and the ground truth mesh. The continuous parameters of the UCSG-Net primitives allow for significantly finer control than the discretized parameters of the CSGNet primitives. And the fully unsupervised end-to-end training scheme allows UCSG-Net to train on large, unlabeled datasets of real-world objects~\cite{Kania2020}. Despite the improvements, UCSG-Net is still limited in reconstruction accuracy. The authors experimented with a maximum of~5 CSG layers in the paper. A CSG tree of this depth fails to represent intricate shapes and the architecture is too inefficient to support more CSG layers~\cite{Ren2021}.
+
+Unlike CSGNet or UCSG-Net, CSG-Stump~\cite{Ren2021} is optimized to handle large CSG trees. The DGCNN~\cite{Wang2019b} convolutional encoder network is borrowed to extract features from a point cloud input. The features are then processed by a dual-headed decoder. The primitive head uses an MLP to predict the size, position, and rotation for an equal number of box, sphere, cylinder, and cone primitives. The connection head independently predicts which boolean operations to apply to which shapes. A single-layer perceptron is used for each of the three boolean operations: complement, intersection, and union. Each perceptron outputs a binary connection matrix indicating which shapes the boolean operation should be applied to. The outputs of the primitive head are converted from SDFs to binary occupancy functions using the sigmoid function. Finally, the CSG-Stump constructor takes both the predicted primitives and the three connection matrices to compute the occupancy value for a given query point. Similar to UCSG-Net, the MSE reconstruction loss is used to drive the unsupervised training of CSG-Stump. CSG-Stump offers an improvement in maximum primitives and reconstruction accuracy over UCSG-Net~\cite{Ren2021}.
+
+
+\section{Background}
+\label{chap:background}
+
+This section details the existing tools used in constructing CSG models and gauging their accuracy. We describe the functions used for creating SDF primitives, combining SDF primitives, and measuring reconstruction accuracy.
+
+\subsection{SDF~Primitives}
+\label{subsec:sdf_primitives}
+
+CSG-CRN uses three shape primitives with SDF functions derived from~\cite{Quilez2011}. Given a query point~$p$, each function returns a signed distance value. The SDF functions themselves do not apply transformations. Instead, translation and rotation must be applied to the query point to represent a transformation of the SDF primitive.
+
+The simplest SDF function is the ellipsoid
+$$
+	\SDF_{\ellipsoid}(p) = \frac{k_0 (k_0 - 1)}{k_1}
+$$
+where~$k_0 = \left\lVert p/s \right\rVert_2$, $k_1 = \left\lVert p/s^2 \right\rVert_2$, and~$s$ 
+is the radius of the ellipsoid along each axis and~$\frac{p}{s}$ is an element-wise division.
+
+The cuboid and cylinder SDF functions include a roundness variable~$\rho$, which is subtracted from the final SDF value because level sets farther from the object surface are rounder. This has the side effect of growing the primitive, so we multiply~$\rho$ by the scale of the object to maintain the size of the primitive. We scale by the smallest half-extent for cuboids and scale by the height for cylinders. The function for a cuboid SDF with rounding is
+$$
+	\SDF_{\cuboid}(p) = \lVert \max(u, 0) \rVert_2 + \min(\max(u_x, u_y, u_z), 0) - r 
+$$
+where~$u = |p| - (s - r)$, $r = \rho \min(s_x, s_y, s_z)$,
+and~$s$ is the half-extent of the cuboid along each axis. The cylinder SDF function with rounding is
+$$
+	\SDF_{\cylinder}(p) = \lVert \max(v, 0) \rVert_2 + \min(\max(v_1, v_2), 0) - r 
+$$
+where
+\begin{align*}
+    v &= \left( \frac{k_0 (k_0 - 1)}{k_1} + r, \; |p_z| - (s_z - r) \right),\ \ r = \rho s_z,\\
+	k_0 &= \left\lVert \frac{(p_x, p_y)}{(s_x, s_y)} \right\rVert_2,\ \ 
+	k_1 = \left\lVert \frac{(p_x, p_y)}{(s_x^2, s_y^2)} \right\rVert_2,
+\end{align*}
+and~$s_x$ and~$s_y$ are the semi-axes of the cylinder base, and~$s_z$ is the half-extent of the cylinder height.
+
+\subsection{Boolean~Operations}
+\label{subsec:boolean_operations}
+
+CSG-CRN can predict a union operation~$\min(a,b)$ or a subtraction operation~$\max(a,-b)$. In addition, the command includes a blending factor~$\alpha > 0$ to smooth out the result of union operations. We achieve this by implementing the smooth minimum~$\smin$ from~\cite{Quilez2013}. The function for~$\smin$ is
+\begin{align*}
+	\smin_\alpha(a, b) &= \min(a, b) - \frac{\alpha}{4} h^2, \ \ 
+	h = \frac{\max(\alpha - |a - b|, 0)}{\alpha}.
+\end{align*}
+
+\subsection{Marching~Cubes}
+\label{sec:marching_cubes}
+
+The SDF CSG output of CSG-CRN can be exported and directly used by programs such as \texttt{MagicaCSG}~\cite{Ephtracy2022}. Other use cases, such as computing accuracy metrics, require a discretized mesh output. This can be achieved using the Marching Cubes algorithm~\cite{Lorensen1987}. The signed distance is computed for each vertex of a grid encompassing the output bounds. Using the occupancy value of each grid point, the algorithm can determine which cells the surface passes through and generate a mesh face for each of those cells.
+
+\subsection{Accuracy~Metrics}
+\label{sec:accuracy_metrics}
+
+There are several standard accuracy metrics used to measure the quality of a reconstruction. This section describes the formulas for the Chamfer Distance, Earth Mover's Distance, and Intersection Over Union metrics.
+
+\subsubsection{Chamfer~Distance}
+\label{subsec:chamfer_distance}
+
+Chamfer Distance (CD) is a measure of the average distance error between two surfaces. Uniformly distributed sets of surface samples~$S_1$ and~$S_2$ are gathered for the two surfaces. The metric becomes more accurate the more surface samples are used. The one-directional CD is computed by finding the closest sample in~$S_2$ for each sample in~$S_1$ and measuring the distance. This paper uses the bi-directional CD, which doubles the process by also finding the closest sample in~$S_1$ for each sample in~$S_2$~\cite{Fan2017}. The bi-directional CD is defined as
+\begin{equation*}
+	d_{\CD}(S_1, S_2) = \sum_{p \in S_1} \min_{q \in S_2} \lVert p - q \rVert_2^2 + \sum_{q \in S_2} \min_{p \in S_1} \lVert p - q \rVert_2^2, 
+	\ \ S_1, S_2 \subset \mathbb{R}^3.
+\end{equation*}
+
+\subsubsection{Earth~Mover's~Distance}
+\label{subsec:earth_movers_distance}
+
+Earth Mover's Distance (EMD) approximates the total distance samples on one surface need to be moved to reach the second surface. Similar to CD, uniform sets of surface samples~$S_1$ and~$S_2$ are needed for the surfaces being compared. Where CD allows multiple samples in~$S_1$ to be mapped to the same sample in~$S_2$, EMD requires a bijection~$\phi$~\cite{Achlioptas2018,Fan2017}. The equation for EMD is
+\begin{equation*}
+	d_{\EMD}(S_1, S_2) = \min_{\phi : S_1 \to S_2} \sum_{p \in S_1} \lVert p - \phi(p) \rVert_2, \ \ S_1, S_2 \subset \mathbb{R}^3.
+\end{equation*}
+
+\subsubsection{Intersection~Over~Union}
+\label{subsec:intersection_over_union}
+
+The Intersection Over Union (IoU) metric is the intersection of two volumes~$A$ and~$B$ divided by their union. We approximate the intersection and union volumes using a set of uniformly sampled points~$U$. The IoU score decreases for each sample where the occupancy values of~$A$ and~$B$ disagree, and increases for each sample where the occupancy values agree~\cite{Mescheder2019}. IoU is defined as
+\begin{equation*}
+	\IoU(A, B) = \frac{|A \cap B|}{|A \cup B|} \approx \frac{\textstyle\sum\limits_{i=1}^{N} \mathbf{1}[\SDF_A(U_i) \le 0 \wedge \SDF_B(U_i) \le 0]}{\textstyle\sum\limits_{i=1}^{N} \mathbf{1}[\SDF_A(U_i) \le 0 \vee \SDF_B(U_i) \le 0]},
+\end{equation*}
+where~$N$ is the number of sample points in~$U$.
+
+
+\section{CSG-CRN}
+\label{chap:csg_crn}
+
+This section presents the CSG-CRN design at an abstract level. We discuss the dataset generation, input preprocessing, network architecture, and training methodology.
+
+\subsection{Input~Shape~Representation}
+\label{sec:input_shape_representation}
+
+CSG-CRN predicts a list of implicit SDF primitives and boolean commands to refine an initial CSG model reconstruction. The resultant refined CSG model is then discretized and fed back into the CSG-CRN network for further cascaded refinement. The discretization method must be differentiable to enable loss computation and efficient to reduce training time. Given these restrictions, an SDF sample point cloud was chosen as the input shape format. SDF values can be quickly computed in a differentiable manner. And the flexibility of a point cloud allows for a fixed encoder size regardless of how many cascades have been run.
+
+Before training begins, each mesh shape sample in the dataset is preprocessed to produce an SDF sample point cloud. A fixed number of query points~$p \in \mathbb{R}^3$ are randomly generated in a unit sphere. Then the signed distance is computed from each query point to the mesh surface. The result is a list of four-dimensional vectors containing point samples and signed distance values that represent the target mesh. Calculating signed distances for meshes is expensive, so the computation is performed once and saved as an SDF dataset.
+
+The same process is used to generate an SDF point cloud for the CSG model output of CSG-CRN. Computing signed distances for an SDF CSG model is trivial since the primitives themselves are SDFs. For each CSG command, the primitive SDF is applied to a query point to produce a signed distance. Then the boolean operation is applied to combine the signed distance with the previous command. This computation is both differentiable and efficient.
+
+The query points in the target shape dataset can also be used as the query points for the CSG model output of CSG-CRN. The naive approach for encoding the target and reconstruction shapes separately results in two four-dimensional vectors. By using the same query points for both shapes, a single five-dimensional vector can represent both the input and initial reconstruction. The combined format is~$[p_x, p_y, p_z, d_{\target}, d_{\recon}]$, where~$p$ is the query point,~$d_{\target}$ is the signed distance to the target volume, and~$d_{\recon}$ is the signed distance to the initial reconstruction.
+
+Early versions of the CSG-CRN network used only the combined five-dimensional vector as the input shape representation. However, we found that the model performs better when given more context on which parts of the reconstruction need to be improved. This is accomplished by applying boolean operations to the target and reconstruction distances to compute the missing, filled, and excess volumes using the equations
+\begin{align*}
+	d_{\missing} &= \max(d_{\target}, -d_{\recon}),\\
+	d_{\filled} &= \max(d_{\target}, d_{\recon}),\\
+	d_{\excess} &= \max(-d_{\target}, d_{\recon}).
+\end{align*}
+A visualization of the three volumes is provided in Figure~\ref{fig:input_preprocessing}. The query point and three distance values comprise the six-dimensional input vector written as
+\[
+    \Input = [p, d_{\missing}, d_{\filled}, d_{\excess}].
+\]
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics{Images/input_preprocessing_figure.pdf}
+	\caption{Visualization of information fed to the encoder network. Distances to the missing, filled, and excess volumes are encoded in each input point sample.}
+	\label{fig:input_preprocessing}
+\end{figure}
+
+
+\subsection{Point~Sampling}
+\label{sec:point_sampling}
+
+Previous work~\cite{Genova2019} demonstrates that the method used to collect point samples for a loss function impacts the reconstruction accuracy of the model. A uniformly sampled point cloud evenly encompassing the operational bounds leads the model to omit thin structures and fine details. A point cloud containing only samples near the target surface will result in better surface detail but worse volumetric accuracy further away from the surface. The problem was addressed in~\cite{Genova2019} using a hybrid approach that computes the loss twice: once for uniformly sampled points and once for points sampled near the surface of the target volume. The two loss values are weighted and summed to create a loss function that achieves both good volumetric and surface accuracy.
+
+We apply a similar approach when sampling query points for both our model input and loss function. The dataset contains a large number of uniformly sampled query points and distance values for each input shape sample. Using a heuristic algorithm, a subset of the uniform samples is filtered based on their distance to either the target or reconstruction surfaces to produce a near-surface point cloud. The near-surface and uniform samples are then combined and shuffled at a configured ratio to form a mixed point cloud that focuses on surface quality while penalizing large volumetric inaccuracies. We call this the Surface-Uniform ratio, where~0 is near-surface samples only and~1 is uniform samples only.
+
+\subsection{Encoder~Network}
+\label{subsec:encoder_network_method}
+
+Early designs for the CSG-CRN architecture included a self-supervised Siamese network to encode the difference in features between the target input and initial reconstruction input. The shape samples are encoded separately by identical networks that share weights. The resultant latent vectors are processed by an intermediary fully-connected layer to find differences in the two inputs and encode for the next shape prediction. This architecture has been successfully employed by previous work~\cite{Cui2020,Sarode2019} to track objects using point-cloud inputs. However, our testing showed that the architecture was a poor fit for our application. Siamese networks work best when the two input samples are largely identical with minor variations. Large differences in the two inputs make it difficult for a Siamese network to converge. This is seen in prior work where Siamese object tracking encoder networks fail to track fast-deforming objects~\cite{Cui2020}. The shape inputs to CSG-CRN can change drastically between cascades, which results in the Siamese encoder failing to converge.
+
+Later iterations of CSG-CRN concatenate the target and initial reconstruction shapes to be processed by a single encoder network. Each input sample is a six-dimensional vector comprising a query point and distances to the missing, filled, and excess volumes (see \nameref{sec:input_shape_representation}). The input vector is encoded by a modified version of PointNet that accepts multiple distance values in addition to the standard~$\mathbb{R}^3$ point inputs.
+
+\subsection{Decoder~Network}
+\label{subsec:decoder_network_method}
+
+The primitive decoder network is inspired by~\cite{Paschalidou2019}. A fully-connected subnet distills the global feature vector from the encoder network to a primitive feature vector. Then a seven-headed regressor network decodes each of the six primitive parameters plus the boolean operation to form a CSG command. The six parameters are primitive shape, scale, translation, quaternion rotation, blending factor, and roundness. Figure~\ref{fig:network_architecture} depicts the network architecture.
+
+Similar to prior primitive fitting architectures~\cite{Paschalidou2019,Tulsiani2017}, the regressor network is duplicated for each output primitive. Producing multiple primitive shapes before computing the loss prevents the model from fitting greedily. Optimizing on too few primitives results in a broad output shape that tries to represent the entire target volume. Although further cascades can subtract from the broad initial reconstruction to refine it, this approach requires more output primitives and produces a worse final result.
+
+CSGNet~\cite{Sharma2018} successfully avoids greedy primitive fitting by running multiple forward passes and generating multiple primitives before optimizing. While this approach can be applied to CSG-CRN, the performance would greatly suffer since the backward step needs to flow through the SDF computations and point sampling logic applied between cascades.
+
+Experiments revealed that CSG-CRN would exploit the subtract operation later in training. Subtracting thin primitives from a reconstruction has little impact on the loss but avoids potentially increasing the loss by adding a primitive. To prevent this behavior, a maximum number of subtract operations per cascade can be configured in the decoder.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[scale=0.625]{Images/csg_crn_figure.pdf}
+	\caption{CSG-CRN network architecture. The encoder is derived from PointNet and the decoder is a multi-headed regressor.}
+	\label{fig:network_architecture}
+\end{figure}
+
+\subsection{Loss~Functions}
+\label{sec:loss_functions}
+
+Several reconstruction loss functions were explored for CSG-CRN. The results of our experiments are found in the \nameref{sec:reconstruction_loss_comparison} section. The functions tested are CD, L1, Mean Squared Error (MSE), Logarithmic (LOG), Occupancy (OCC), and Sigmoid (SIG). The CD and OCC losses directly measure the reconstruction accuracy at the cost of additional compute. L1, LOG, MSE, and SIG are much faster approximations because they can be applied to signed distance error. The formulas for these losses are
+\begin{align*}
+\Loss_{1} &= \epsilon,\\
+\Loss_{\MSE} &= \epsilon^2,\\
+\Loss_{\LOG} &= \frac{\ln(\epsilon + 0.01)}{5} + 1,\\
+\Loss_{\SIG} &= \frac{1}{2} \left( \tanh(25\epsilon) + \epsilon \right),
+\end{align*}
+where~$\epsilon$ is the absolute difference in distance from a query sample point to both the target and reconstruction shapes.
+
+The L1 loss can be viewed as the baseline, linear loss. MSE applies a heavier loss for large errors, training the model to prioritize accuracy across the entirety of the target shape over detailed surface accuracy. With the cascaded refinement architecture, the MSE loss led to greedy fitting in the first cascade that harmed the performance of later cascades. Both the LOG and SIG losses apply a heavier loss for small errors. The LOG loss gradually plateaus where the SIG loss settles into a linear trajectory. By penalizing small errors more than large errors, the model is trained to prioritize surface accuracy and may leave portions of the target shape for later cascades to reconstruct. A comparison of these loss functions is depicted in Figure~\ref{fig:loss_functions}.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=3in]{Images/Loss Functions Figure.png}
+	\caption{Plots of the four distance-based loss metrics as configured in CSG-CRN.}
+	\label{fig:loss_functions}
+\end{figure}
+
+In addition to a reconstruction loss, we apply the auxiliary loss from CSG-Stump~\cite{Ren2021} to draw primitives to the target surface. We define this primitive loss as
+\[\Loss_{\primitive} = \frac{1}{K} \sum_{k=1}^{K} \min_{p \in X} ( \SDF_k^2(p) ),\]
+where~$K$ is the number of primitives and~$X$ is a point cloud. The combined loss function is defined as
+\[\Loss_{\total} = \Loss_{\reconstruction} + \Loss_{\primitive}.\]
+
+
+
+\subsection{Training}
+\label{sec:training}
+
+This paper explores two training modes for cascaded refinement. Both use the same network architecture but have fundamentally different training approaches.
+
+\subsubsection{Separate~Parameter~Training}
+\label{subsec:separate_parameters}
+
+One approach is to optimize the network weights for each cascade separately. A copy of the CSG-CRN network is appended to the model for each new cascade. The cascades are disjoint since the network layers of one cascade are not connected to the next. We are in essence training the same network multiple times with different input datasets. The first cascade is fully trained on the input dataset. Once complete, the network weights are cloned to form the second cascade, which is then trained on the outputs of the first cascade. This process is repeated until the desired number of cascades has been trained. This training method is depicted in Figure~\ref{fig:separate_training}.
+
+This training approach has many downsides. The model size and training time increase linearly with the number of cascades. Network weights are carried over between cascades, but the learning rate is reset and progress is lost. The only advantages are the injection of reconstruction information between cascades and the ability to train the model in sections.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[scale=0.6]{Images/separate_training_figure.pdf}
+	\caption{Separate parameter training. Each cascade is trained and run separately, forming an end-to-end network that is trained in sections.}
+	\label{fig:separate_training}
+\end{figure}
+
+\subsubsection{Shared~Parameter~Training}
+\label{subsec:shared_parameters}
+
+The alternative approach is to use the same network parameters for all cascades. The one network must generalize and fulfill the role of all cascades. This method is much less wasteful in terms of network size and training time. However, training one set of weights on all cascades requires more nuance.
+
+Training begins with only one cascade. We want the model to learn an approximate reconstruction of the input first to avoid training on random noise. A scheduler adds another cascade every~10 epochs until the configured number of cascades is reached.
+
+We train for multiple cascades by accumulating the gradient. The forward pass for each cascade is run first before optimizing. The computational graph is detached between each cascade to separate the gradients. Then the backward step is run to optimize on all gradients simultaneously. This training method is depicted in Figure~\ref{fig:shared_training}.
+
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[scale=0.85]{Images/shared_training_figure.pdf}
+	\caption{Shared parameter training. The same network parameters are trained and used for each cascade.}
+	\label{fig:shared_training}
+\end{figure}
+
+\subsubsection{Training~Scheduling}
+\label{subsec:training_scheduling}
+
+We use a plateau scheduler to control the learning rate and halt training. After a specified number of epochs without improvement, the scheduler reduces the learning rate by a factor of~10. Similarly, if performance continues to stagnate for a specified number of epochs, the early stop condition is triggered and training is halted. The learning rate scheduler and early stopping counter are reset when performance increases by~1\% or more.
+
+The performance metric is computed on a validation set separate from the training and testing sets. We reserve~10\% of the training dataset for computing the average IoU metric after each epoch and updating the scheduler.
+
+
+\section{Implementation}
+\label{chap:implementation}
+
+This section discusses the technical details of our implementation for CSG-CRN. We specify the existing dataset and libraries we used as well as the custom tools we developed.
+
+\subsection{Dataset~Processing}
+\label{sec:dataset_processing}
+
+We use the ShapeNetCore v2 dataset~\cite{Chang2015} for training and performance testing. After preprocessing, it contains~51,641 3D meshes in~54 of the original~55 categories. ShapeNet is commonly used by related work and makes for easy performance comparison.
+
+The dataset needs to be preprocessed to fix or remove bad meshes. A signed distance value can only be computed for watertight manifolds where the interior and exterior volumes are clearly defined. We apply the Manifold remeshing algorithm provided by \texttt{Point~Cloud~Utils}~\cite{Williams2022} to seal any holes and remove loose geometry. Then we center each mesh on the origin and scale it to fit a unit sphere using the \texttt{Mesh~to~SDF}~\cite{Kleineberg2024} tools.
+
+Once the meshes have been cleaned, we extract three types of point samples: surface, near-surface, and uniform. Samples directly on the mesh surface are needed for the CD and EMD accuracy metrics. Surface samples are generated using \texttt{Point~Cloud~Utils}, which applies mesh face area weighting to ensure uniformity with respect to surface area. Using the method outlined by~\cite{Park2019}, near-surface samples can be generated by adding 3D Gaussian noise with a standard deviation of~0.1 to the surface samples. Lastly, samples are generated uniformly in a unit sphere. \texttt{Point~Cloud~Utils} is used to compute the signed distance to the mesh for both the near-surface and uniform samples. The final dataset we produced contains~16,384 samples each for the three categories surface, near-surface, and uniform.
+
+
+\subsection{Encoder~Network}
+\label{sec:encoder_network_implementation}
+
+CSG-CRN is implemented in \texttt{PyTorch}. As PointNet was originally implemented in \texttt{TensorFlow}, we use a ported version called \texttt{PointNet.pytorch}~\cite{Xia2017}. The code was further refactored to allow toggling batch normalization, changing the number and sizes of layers, and adding more input features. Batch normalization is always disabled when training in shared parameter mode because the cascaded refinement architecture makes input data inconsistent. The classification and segmentation heads were omitted since we only need the encoder network for CSG-CRN. We expanded the global pooling layer from~1,024 features to~3,072 features by concatenating max, mean, and Avg-TopK~\cite{Ozdemir2023} pooling. The encoder configuration used for the final ShapeNet experiment uses~1,024 input samples, convolution layers of size~64,~128, and~1,024, transform network convolution layers of size~64,~128, and~1,024, and transform network fully-connected layers of size~512 and~256.
+
+
+\subsection{Decoder~Network}
+\label{sec:decoder_network_implementation}
+
+The decoder network implementation is inspired by~\cite{Paschalidou2019}. A fully-connected MLP network with layers of size~1,024 and~512 is used to encode a primitive feature vector. Each of the seven decoder heads has a fully-connected network with layer sizes~128 and~64. All intermediary activation functions are Leaky ReLU with a negative slope of~0.2.
+
+The Shape and Operation heads use a Gumbel-Softmax~\cite{Jang2017} activation function to produce a one-hot vector since the output does not support fractional amounts of a shape or operation. We configure a hard Gumbel-Softmax to force a one-hot output without killing the gradient. The Translation head uses a Tanh activation to allow values in the range~$[-1, 1]$. The Rotation head does not need an activation function because the linear output is normalized as a valid quaternion. Lastly, the Scale, Blending, and Roundness heads use the Sigmoid activation function to produce values in the range~$[0, 1]$. The minimum scale along each axis is clamped to~0.005 so the model does not produce no-op primitives. The minimum blending value is clamped to~0.001 since the SDF blending formula is unstable near~0. The Operation head may be disabled for some primitives depending on the maximum number of subtract operations configured.
+
+\subsection{Data~Augmentation}
+\label{sec:data_augmentation}
+
+The PointNet encoder architecture is designed to learn rotation invariance~\cite{Qi2017}. This is achieved by applying a rotation augmentation to input samples during training. Rotation invariance can help a model generalize to shapes in different orientations and to new shape categories. We employ rotation augmentation for the experiment in section~\ref{sec:prior_work_comparison}. Each input sample has a~50\% chance of a random rotation being applied. Rotations are limited to~45$^\circ$ in either direction about a randomly generated axis.
+
+
+\subsection{Postprocessing}
+\label{sec:postprocessing}
+
+Additional processing can be applied to the output CSG model to refine it. Related work~\cite{Yu2023,Yu2022} applies a pruning step to remove primitives that do not contribute to the reconstruction accuracy. We implement a similar strategy to simplify and refine the output reconstructions of CSG-CRN. For a CSG model output containing~$n$ primitives, we perform a batched computation to find the loss of the complete model and all~$n$ variations that omit a single primitive. If one or more of the primitives do not contribute to lowering the loss, we remove the offending primitive added latest to the model. This process repeats until all remaining primitives contribute to the loss. Pruning was only applied for sections~\ref{sec:partial_recon_experiment} and~\ref{sec:prior_work_comparison} since it showed little impact on other experiments.
+
+Another postprocessing step we implement is a dynamic minimum primitive size. The decoder network sets a minimum scale of~0.005 for all primitive dimensions to avoid no-op predictions. Primitives of this size may not be registered by the Marching Cubes algorithm at lower resolutions such as~$128^3$. To account for the remeshing resolution, we clamp the minimum primitive dimension to~$\sqrt{3} \cdot \frac{v}{2}$ for add operations, where~$v$ is the length of a grid cell at a given remeshing resolution. This equates to half of the diagonal length of a grid cell, which is the minimum dimension required for a primitive to be detected. The clamping only comes into effect at remesh resolutions below~$346^3$ with the default minimum scale of~0.005.
+
+
+\subsection{CSG~and~SDF~Processing}
+\label{sec:csg_and_sdf_processing}
+
+A custom library was written for processing SDFs and CSG operations. We provide a \texttt{PyTorch} implementation of batched point transforms, batched CSG model sampling, a CSG reconstruction viewer GUI, and an export utility to the \texttt{MagicaCSG} format.
+
+
+\section{Experiments~and~Results}
+\label{chap:experiments_and_results}
+
+This section outlines our experiment designs and our results. We perform experiments on different configurations of CSG-CRN to gain a better understanding of the novel architecture. And we compare CSG-CRN against prior work to measure its abilities.
+
+\subsection{Reconstruction~Loss~Metric~Comparison}
+\label{sec:reconstruction_loss_comparison}
+
+The CSG-CRN architecture implements a unique combination of SDF volumes, constructive solid geometry, and cascaded refinement. A fine-tuned loss function is required to compensate for the complications presented by the architecture and stabilize training. Auxiliary loss metrics are used to help control the results, but the reconstruction loss metric ultimately determines the quality of the model.
+
+We experiment with six reconstruction loss metrics: Chamfer Distance (CD), L1, Logarithmic (LOG), Mean Squared Error (MSE), Occupancy (OCC), and Sigmoid (SIG).  All training runs were performed with Separate model parameters,~9 primitives (3~per cascade for 3~cascades), and~2,048 input and loss samples. The model was trained on the airplane category of the ShapeNet dataset with~3,237 training,~404 validation, and~404 testing samples. All training was performed on an RTX~3080 graphics card. The scheduler was configured to lower the learning rate after~20 epochs without improvement and stop training a cascade after~40 epochs without improvement. All testing was performed with~10,000 samples, a Marching Cubes resolution of~512, and the pruning postprocessing disabled.
+
+The results in Table~\ref{tab:loss_function_comparison} show the sigmoid loss performed best in the CD and EMD testing metrics while LOG loss performed best in IoU. Although the sigmoid model wins in two metrics, a visual inspection depicted in Figure~\ref{fig:loss_function_renders} reveals that the reconstruction is missing tail fins and the nose and has warped wings. In contrast, the LOG loss airplane output is smoother and has more complete wings. All subsequent experiments are conducted with LOG loss and an emphasis on the IoU metric.
+
+
+
+\begin{figure}[!htb]
+	\centering
+	\begin{subfigure}{0.11\textwidth}
+		\includegraphics[width=\linewidth]{Images/Loss Function Renders/TARGET.png}
+		\caption{Target}
+	\end{subfigure}
+	%\hfill
+	\begin{subfigure}{0.11\textwidth}
+		\includegraphics[width=\linewidth]{Images/Loss Function Renders/CHAMFER.png}
+		\caption{CD}
+	\end{subfigure}
+	%\hfill
+	\begin{subfigure}{0.11\textwidth}
+		\includegraphics[width=\linewidth]{Images/Loss Function Renders/L1.png}
+		\caption{L1}
+	\end{subfigure}
+	%\hfill
+	\begin{subfigure}{0.11\textwidth}
+		\includegraphics[width=\linewidth]{Images/Loss Function Renders/LOG.png}
+		\caption{LOG}
+	\end{subfigure}
+	%\hfill
+	\begin{subfigure}{0.11\textwidth}
+		\includegraphics[width=\linewidth]{Images/Loss Function Renders/MSE.png}
+		\caption{MSE}
+	\end{subfigure}
+	%\hfill
+	\begin{subfigure}{0.11\textwidth}
+		\includegraphics[width=\linewidth]{Images/Loss Function Renders/OCC.png}
+		\caption{OCC}
+	\end{subfigure}
+	%\hfill
+	\begin{subfigure}{0.11\textwidth}
+		\includegraphics[width=\linewidth]{Images/Loss Function Renders/SIG.png}
+		\caption{SIG}
+	\end{subfigure}
+	\caption{Comparison of output shapes across six different reconstruction loss metrics.}
+	\label{fig:loss_function_renders}
+\end{figure}
+
+\begin{table}[!htb]
+	\centering
+%	\singlespace
+	\caption{Performance comparison of six different reconstruction loss metrics. Lower is better for CD and EMD. Higher is better for IoU.}
+	\label{tab:loss_function_comparison}
+%	\footnotesize
+	\setlength{\tabcolsep}{3pt}
+	\setcellgapes{4pt}
+	\makegapedcells
+	% Fake a semi-bold font that doesn't resize text.
+	\renewcommand{\bfdefault}{b}
+	\begin{adjustbox}{scale=0.825}
+	\begin{tabular}{|l|r|r|r|r|r|r|r|r|r|}
+		\hline
+		\makecell{Loss\\Function} & \makecell{Best\\Loss} & \makecell{Best\\CD} & \makecell{Best\\EMD} & \makecell{Best\\IoU} & \makecell{Batch\\Size} & \makecell{Peak GPU\\(GB)} & \makecell{Train Time\\(min)} & \makecell{Best\\Epoch} & \makecell{Total\\Epochs} \\
+		\Xhline{1pt}
+		CD  & 155.8787 & 155.78         & 1,488.4         & 0.3002          & 5  & 9.4 & 1,441.4 & 180 & 203 \\
+		L1  & 0.0303   & 77.81          & 1,012.1         & 0.4415          & 72 & 7.2 & 50.9   & 294 & 310 \\
+		LOG & 0.2981   & 81.23          & 1,010.1         & \textbf{0.4750} & 72 & 7.2 & 51.9   & 294 & 301 \\
+		MSE & 0.0027   & 71.97          & 938.5          & 0.3714          & 72 & 7.2 & 36.7   & 200 & 206 \\
+		OCC & 0.5527   & 221.47         & 1,345.5         & 0.2536          & 72 & 6.2 & 33.9   & 182 & 216 \\
+		SIG & 0.2910   & \textbf{61.44} & \textbf{786.5} & 0.3992          & 72 & 6.6 & 55.3   & 270 & 310 \\
+		\hline
+	\end{tabular}
+	\end{adjustbox}
+\end{table}
+
+
+\subsection{Surface-Uniform~Ratio}
+\label{sec:surface_uniform_ratio_experiment}
+
+We experiment with different ratios of near-surface samples to uniformly distributed samples used for the model input and loss computation. Models were trained on Surface-Uniform ratios ranging from~0.0 (only near surface) to~1.0 (only uniform). We test the two loss functions with the best visual accuracy from the previous experiment: L1 and LOG. A new model was trained for each combination of loss function and Surface-Uniform ratio value. Each configuration was trained three times on separate seeds to get an average result, totaling~66 trained models. The same configuration as the \nameref{sec:reconstruction_loss_comparison} experiment was used, except for the input samples being reduced to~1,024.
+
+The trend lines in Figure~\ref{fig:surface_uniform_ratio} for the CD and EMD metrics are inconclusive due to high variance. But the IoU metric shows a statistically significant result with~$p < 0.001$ for both loss functions. The results indicate that a Surface-Uniform ratio of~0.0 produces marginally better results, so we used this configuration for all subsequent experiments.
+
+
+\begin{figure}[!htb]
+	\centering
+	\begin{subfigure}{0.275\textwidth}
+		\includegraphics[width=\linewidth]{Images/Surface Uniform Ratio Figures/Surface Uniform Ratio Chamfer.png}
+		\caption{\adjustbox{scale=0.9}{CD vs Surface-Uniform }}
+	\end{subfigure}
+	%\hfill
+	\begin{subfigure}{0.275\textwidth}
+		\includegraphics[width=\linewidth]{Images/Surface Uniform Ratio Figures/Surface Uniform Ratio EMD.png}
+		\caption{\adjustbox{scale=0.9}{EMD vs Surface-Uniform}}
+	\end{subfigure}
+	%\hfill
+	\begin{subfigure}{0.275\textwidth}
+		\includegraphics[width=\linewidth]{Images/Surface Uniform Ratio Figures/Surface Uniform Ratio IoU.png}
+		\caption{\adjustbox{scale=0.9}{IoU vs Surface-Uniform}}
+	\end{subfigure}
+	\caption{Comparison of accuracy metrics across Surface-Uniform ratios for the L1 and LOG loss functions. Each point is the average of three training runs. For (a) and (b), lower is better, while higher is better for (c).}
+	\label{fig:surface_uniform_ratio}
+\end{figure}
+
+
+\subsection{Input~Sample~Size}
+\label{sec:input_size_experiment}
+
+The encoder network size is correlated with performance and training time. A benchmark test is conducted to determine the configuration that produces the best reconstructions. The number of SDF point sample inputs is increased together with the number of sample points used for loss computation. The same model configuration was used as the \nameref{sec:reconstruction_loss_comparison} experiment except we use the LOG metric for all runs. We double the model size for each test starting with~128 and ending at~16,384. Each training run was limited to~3.5~GiB of GPU memory with the batch size maximized for the available memory. Holding GPU memory constant for all runs allows for comparing training times and measuring the performance degradation from oversize models.
+
+The accuracy metric and training time results are shown in Table~\ref{tab:input_size_comparison}. Predictably, the training time trends upward as we increase the encoder size. The variance in training time is caused by the early-stop mechanism ending some runs short. The~512 input size model was only~54\% slower than the~128 input size run despite having an encoder four times the size and training for the same number of epochs. This is because the decoder network comprises the majority of the model at these small input sizes. In contrast, the~16,384 input size model is~76\% slower than the~8,192 input size model.
+
+The~512 input size model has the best results in CD and EMD while the~8,192 input size model has the best result in IoU. The~512 input size model has qualitatively worse reconstructions than the larger models, as seen in Figure~\ref{fig:input_size_renders}. The~16,384 input size model produces warped outputs and ranks only fourth best in IoU score despite being the largest. This is due to the low batch size.
+
+\begin{figure}[!htb]
+	\centering
+	\begin{subfigure}{0.13\textwidth}
+		\includegraphics[width=\linewidth]{Images/Input Size Renders/TARGET.png}
+		\caption{Target}
+	\end{subfigure}
+
+	\begin{subfigure}{0.13\textwidth}
+		\includegraphics[width=\linewidth]{Images/Input Size Renders/128.png}
+		\caption{128}
+	\end{subfigure}
+	\hspace{0.03\textwidth}
+	\begin{subfigure}{0.13\textwidth}
+		\includegraphics[width=\linewidth]{Images/Input Size Renders/256.png}
+		\caption{256}
+	\end{subfigure}
+	\hspace{0.03\textwidth}
+	\begin{subfigure}{0.13\textwidth}
+		\includegraphics[width=\linewidth]{Images/Input Size Renders/512.png}
+		\caption{512}
+	\end{subfigure}
+	\hspace{0.03\textwidth}
+	\begin{subfigure}{0.13\textwidth}
+		\includegraphics[width=\linewidth]{Images/Input Size Renders/1024.png}
+		\caption{1,024}
+	\end{subfigure}
+
+	\begin{subfigure}{0.13\textwidth}
+		\includegraphics[width=\linewidth]{Images/Input Size Renders/2048.png}
+		\caption{2,048}
+	\end{subfigure}
+	\hspace{0.03\textwidth}
+	\begin{subfigure}{0.13\textwidth}
+		\includegraphics[width=\linewidth]{Images/Input Size Renders/4096.png}
+		\caption{4,096}
+	\end{subfigure}
+	\hspace{0.03\textwidth}
+	\begin{subfigure}{0.13\textwidth}
+		\includegraphics[width=\linewidth]{Images/Input Size Renders/8192.png}
+		\caption{8,192}
+	\end{subfigure}
+	\hspace{0.03\textwidth}
+	\begin{subfigure}{0.13\textwidth}
+		\includegraphics[width=\linewidth]{Images/Input Size Renders/16384.png}
+		\caption{16,384}
+	\end{subfigure}
+	\caption{Comparison of output shapes across models trained on eight different input and loss sample sizes.}
+	\label{fig:input_size_renders}
+\end{figure}
+
+\begin{table}[!htb]
+	\centering
+%	\singlespace
+	\caption{Performance and training time comparison of eight input and loss sample size configurations. Lower is better for CD and EMD. Higher is better for IoU.}
+	\label{tab:input_size_comparison}
+%	\footnotesize
+	\setlength{\tabcolsep}{3pt}
+	\setcellgapes{4pt}
+	\makegapedcells
+	\renewcommand{\bfdefault}{b}
+	\begin{adjustbox}{scale=0.85}
+	\begin{tabular}{|r|r|r|r|r|r|r|r|r|}
+		\hline
+		\makecell{Input/Loss\\Samples} & \makecell{Best\\Loss} & \makecell{Best\\CD} & \makecell{Best\\EMD} & \makecell{Best\\IoU} & \makecell{Batch\\Size} & \makecell{Train Time\\(min)} & \makecell{Best\\Epoch} & \makecell{Total\\Epochs} \\
+		\Xhline{1pt}
+		128   & 0.3205 & 247.62         & 1,440.1         & 0.3876          & 404 & 17.0  & 270 & 292 \\
+		256   & 0.3135 & 341.19         & 1,769.8         & 0.4286          & 327 & 14.2  & 234 & 236 \\
+		512   & 0.3020 & \textbf{71.87} & \textbf{741.6} & 0.4614          & 160 & 26.1  & 283 & 291 \\
+		1,024  & 0.2942 & 82.79          & 837.0          & 0.4871          & 81  & 27.0  & 192 & 206 \\
+		2,048  & 0.2904 & 97.69          & 1,113.7         & 0.4808          & 40  & 69.0  & 309 & 313 \\
+		4,096  & 0.3075 & 82.17          & 959.1          & 0.4678          & 20  & 80.1  & 154 & 185 \\
+		8,192  & 0.2682 & 161.90         & 1,252.3         & \textbf{0.5272} & 10  & 183.2 & 243 & 257 \\
+		16,384 & 0.3091 & 184.87         & 1,043.3         & 0.4759          & 5   & 322.1 & 198 & 238 \\
+		\hline
+	\end{tabular}
+	\end{adjustbox}
+\end{table}
+
+
+%\subsection{Cascaded Refinement Configuration and Training Mode}
+\subsection{Cascaded Refinement Mode}
+\label{sec:prims_per_cascade_experiment}
+
+This section compares the different configurations of cascaded refinement for CSG-CRN against the standard end-to-end training. All experiments are normalized to use a maximum of~10~GiB of video RAM and output~16 primitives. One CSG-CRN model is trained to predict~16 primitives in one pass to serve as the baseline. Then an additional eight models are trained on various configurations of cascaded refinement. We choose output sizes of eight, four, two, and one primitives per pass with two, four, eight, and sixteen passes respectively. We train models with both separate and shared parameters for a total of~8 trained cascading models.
+
+The results in Table~\ref{tab:prims_per_cascade_comparison} show that the shared parameter models overall outperform the separate parameter models. All shared models have a higher IoU than the corresponding separate model except for the~2~primitives per pass by~8~passes configuration outlier. The~8~primitives per pass by~2~passes shared parameter model ranks best in all metrics by a large margin, including the single-pass baseline. The~4~primitives per pass by~4~passes shared model also outperforms the baseline, but none of the separate parameter models do. Performance trends downward as the number of primitives per cascade decreases. The primary cause is an increase in greedy fitting behavior where the initial cascade attempts to represent the entire target with too few primitives. Then each subsequent cascade works off of the bad foundation. A visual comparison of each model is shown in Figure~\ref{fig:prims_per_cascade_renders}.
+
+Another point of interest is the total network size. All separate parameter models are larger than the baseline single-pass model since the network weights are duplicated for each cascade. Conversely, all shared parameter models are smaller than the baseline since the same network weights can run inference multiple times. The~4~primitives per pass by~4~passes shared model ranks higher than the baseline in accuracy despite having less than~30\% of the network size. Despite the smaller size, the shared model took~20\% longer to train since the dataset size is effectively four times larger when outputs of previous cascades are included.
+
+
+\begin{figure}[!htb]
+	\centering
+	\captionsetup[subfigure]{justification=centering}
+	\begin{subfigure}[t]{0.17\textwidth}
+		\centering
+		\includegraphics[width=0.765\linewidth]{Images/Cascade Output Size Renders/TARGET.png}
+		\caption{Target}
+	\end{subfigure}
+	\hspace{0.01\textwidth}
+	\begin{subfigure}[t]{0.17\textwidth}
+		\centering
+		\includegraphics[width=0.765\linewidth]{Images/Cascade Output Size Renders/Single Pass 16x1.png}
+		\caption{Single pass~$16 \times 1$}
+	\end{subfigure}
+
+	\begin{subfigure}[t]{0.17\textwidth}
+		\centering
+		\includegraphics[width=0.765\linewidth]{Images/Cascade Output Size Renders/Separate 8x2.png}
+		\caption{Separate~$8 \times 2$}
+	\end{subfigure}
+	\hspace{0.01\textwidth}
+	\begin{subfigure}[t]{0.17\textwidth}
+		\centering
+		\includegraphics[width=0.765\linewidth]{Images/Cascade Output Size Renders/Separate 4x4.png}
+		\caption{Separate~$4 \times 4$}
+	\end{subfigure}
+	\hspace{0.01\textwidth}
+	\begin{subfigure}[t]{0.17\textwidth}
+		\centering
+		\includegraphics[width=0.765\linewidth]{Images/Cascade Output Size Renders/Separate 2x8.png}
+		\caption{Separate~$2 \times 8$}
+	\end{subfigure}
+	\hspace{0.01\textwidth}
+	\begin{subfigure}[t]{0.17\textwidth}
+		\centering
+		\includegraphics[width=0.765\linewidth]{Images/Cascade Output Size Renders/Separate 1x16.png}
+		\caption{Separate~$1 \times 16$}
+	\end{subfigure}
+
+	\begin{subfigure}[t]{0.17\textwidth}
+		\centering
+		\includegraphics[width=0.765\linewidth]{Images/Cascade Output Size Renders/Shared 8x2.png}
+		\caption{Shared~$8 \times 2$}
+	\end{subfigure}
+	\hspace{0.01\textwidth}
+	\begin{subfigure}[t]{0.17\textwidth}
+		\centering
+		\includegraphics[width=0.765\linewidth]{Images/Cascade Output Size Renders/Shared 4x4.png}
+		\caption{Shared~$4 \times 4$}
+	\end{subfigure}
+	\hspace{0.01\textwidth}
+	\begin{subfigure}[t]{0.17\textwidth}
+		\centering
+		\includegraphics[width=0.765\linewidth]{Images/Cascade Output Size Renders/Shared 2x8.png}
+		\caption{Shared~$2 \times 8$}
+	\end{subfigure}
+	\hspace{0.01\textwidth}
+	\begin{subfigure}[t]{0.17\textwidth}
+		\centering
+		\includegraphics[width=0.765\linewidth]{Images/Cascade Output Size Renders/Shared 1x16.png}
+		\caption{Shared~$1 \times 16$}
+	\end{subfigure}
+	\caption{Comparison of output shapes across models trained on different cascaded refinement configurations. A single pass model (top right) serves as a baseline. The configuration format is~$\text{primitives per cascade} \times \text{number of cascades}$.}
+	\label{fig:prims_per_cascade_renders}
+\end{figure}
+
+\begin{table}[!htb]
+	\centering
+%	\singlespace
+	\caption{Performance, network size, and training time comparison of eight cascaded refinement configurations. Lower is better for CD and EMD. Higher is better for IoU.}
+	\label{tab:prims_per_cascade_comparison}
+%	\footnotesize
+	\setlength{\tabcolsep}{3pt}
+	\setcellgapes{4pt}
+	\makegapedcells
+	\renewcommand{\bfdefault}{b}
+	\begin{adjustbox}{scale=0.785}
+	\begin{tabular}{|l|r|r|r|r|r|r|r|r|r|r|}
+		\hline
+		\makecell{Training\\Mode} & \makecell{Prims $\times$\\Cascades} & \makecell{Best\\Loss} & \makecell{Best\\CD} & \makecell{Best\\EMD} & \makecell{Best\\IoU} & \makecell{Batch\\Size} & \makecell{Params\\(M)} & \makecell{Train Time\\(min)} & \makecell{Best\\Epoch} & \makecell{Total\\Epochs} \\
+		\Xhline{1pt}
+		\makecell[l]{Single\\Pass} & $16 \times 1$ & 0.2714 & 73.68          & 574.8          & 0.5315          & 122 & 69.9  & 35.1  & 110  & 150  \\
+		\hline
+		\multirow{4}{*}{Separate} & $8 \times 2$  & 0.2844 & 43.36          & 641.6          & 0.5103          & 170 & 72.7  & 39.1  & 245  & 256  \\
+		                          & $4 \times 4$  & 0.2791 & 62.80          & 632.9          & 0.5282          & 207 & 78.4  & 39.1  & 327  & 332  \\
+		                          & $2 \times 8$  & 0.2902 & 109.83         & 880.3          & 0.5055          & 230 & 89.6  & 66.6  & 541  & 581  \\
+		                          & $1 \times 16$ & 0.3252 & 140.88         & 875.6          & 0.4277          & 234 & 112.1 & 122.6 & 1,115 & 1,147 \\
+		\hline
+		\multirow{4}{*}{Shared}   & $8 \times 2$  & 0.2301 & \textbf{14.36} & \textbf{489.3} & \textbf{0.6054} & 181 & 36.3  & 43.5  & 147  & 187  \\
+		                          & $4 \times 4$  & 0.2627 & 34.91          & 522.1          & 0.5586          & 375 & 19.6  & 42.3  & 133  & 173  \\
+		                          & $2 \times 8$  & 0.3344 & 184.61         & 1,225.9         & 0.3963          & 404 & 11.2  & 64.1  & 144  & 160  \\
+		                          & $1 \times 16$ & 0.3407 & 222.42         & 924.2          & 0.4334          & 404 & 7.0   & 183.5 & 254  & 269  \\
+		\hline
+	\end{tabular}
+	\end{adjustbox}
+\end{table}
+
+
+\subsection{ShapeNet~Benchmark}
+\label{sec:shapenet_experiment}
+
+We apply the most effective training configuration found in the previous experiment to train on the ShapeNet dataset. Five models are trained separately on the curated shape categories airplane, bench, car, chair, and sofa. In addition, one model is trained on all~54 shape categories in ShapeNet. All models are trained with a data split of~80\% training,~10\% validation, and~10\% testing. For the model trained on all samples, this translates to~41,342 training samples,~5,162 validation samples, and~5,137 testing samples. We choose~1,024 input samples and~2,048 loss samples to reduce model complexity and size. The chosen loss sample size is larger since it provides higher accuracy without affecting the size of the model. Each model outputs~16 primitives per pass for~3 passes, totaling~48 primitives. Unlike previous experiments, we limit the model to~4 subtract operations per pass to encourage prediction of smaller details. Each model is trained with a batch size of~64. All other configurations are identical to previous experiments.
+
+Results of the experiment are shown in Table~\ref{tab:shapenet_benchmark_comparison}. Both the models trained on one shape category and the model trained on the entire dataset show strong results. The sofa category has the highest overall accuracy with an average IoU over~0.8. The bench category has the lowest average IoU at around~0.52, since the point cloud input struggles to encode benches with thin slats and gaps at a~1,024 input sample resolution. The models trained on a single shape category perform better on all categories except for sofas, where the results are roughly even.
+
+The visual comparison seen in Figure~\ref{fig:shapenet_benchmark_renders} reveals that the models trained on single shape categories have better blending and continuity. This is especially apparent in the car reconstructions where the primitives are blended to the point that they cannot be distinguished as separate shapes. The all-category model has good volumetric accuracy but misses smaller details. The generalized model produces results with holes, gaps, and lumpy surfaces.
+
+
+\begin{figure}[!htb]
+	\centering
+	\captionsetup[subfigure]{justification=centering}
+	\begin{subfigure}{\textwidth}
+		\centering
+		\includegraphics[width=0.13\textwidth]{Images/ShapeNet Benchmark Renders/Airplane TARGET.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/ShapeNet Benchmark Renders/Bench TARGET.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/ShapeNet Benchmark Renders/Car TARGET.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/ShapeNet Benchmark Renders/Chair TARGET.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/ShapeNet Benchmark Renders/Sofa TARGET.png}
+		\caption{Target}
+	\end{subfigure}
+
+	\begin{subfigure}{\textwidth}
+		\centering
+		\includegraphics[width=0.13\textwidth]{Images/ShapeNet Benchmark Renders/Airplane Single Category.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/ShapeNet Benchmark Renders/Bench Single Category.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/ShapeNet Benchmark Renders/Car Single Category.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/ShapeNet Benchmark Renders/Chair Single Category.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/ShapeNet Benchmark Renders/Sofa Single Category.png}
+		\caption{Single-category training}
+	\end{subfigure}
+
+	\begin{subfigure}{\textwidth}
+		\centering
+		\includegraphics[width=0.13\textwidth]{Images/ShapeNet Benchmark Renders/Airplane Whole Dataset.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/ShapeNet Benchmark Renders/Bench Whole Dataset.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/ShapeNet Benchmark Renders/Car Whole Dataset.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/ShapeNet Benchmark Renders/Chair Whole Dataset.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/ShapeNet Benchmark Renders/Sofa Whole Dataset.png}
+		\caption{All-category training}
+	\end{subfigure}
+	\caption{Comparison of output shapes for models trained on one shape category (second row) versus trained on the whole of the ShapeNet dataset (third row).}
+	\label{fig:shapenet_benchmark_renders}
+\end{figure}
+
+\begin{table}[!htb]
+	\centering
+%	\singlespace
+	\caption{Performance and training time comparison of the five models trained on a single shape category each against one model trained on all~54 shape categories of the ShapeNet dataset.}
+	\label{tab:shapenet_benchmark_comparison}
+%	\footnotesize
+	\setlength{\tabcolsep}{3pt}
+	\setcellgapes{4pt}
+	\makegapedcells
+	\renewcommand{\bfdefault}{b}
+	\begin{adjustbox}{scale=0.825}
+	\begin{tabular}{|l|l|r|r|r|r|r|r|r|r|}
+		\hline
+		\makecell{Shape\\Category} & \makecell{Training\\Set} & \makecell{Best\\Loss} & \makecell{Best\\CD} & \makecell{Best\\EMD} & \makecell{Best\\IoU} & \makecell{Batch\\Size} & \makecell{Train Time\\(min)} & \makecell{Best\\Epoch} & \makecell{Total\\Epochs} \\
+		\Xhline{1pt}
+		\multirow{2}{*}{Airplane} & \smash[b]{Single Category} & 0.1999 & \textbf{9.78}  & \textbf{395.6} & \textbf{0.6883} & 64 & 199.7 & 165 & 205 \\
+		                          & Whole Dataset              & 0.2218 & 13.29          & 461.9          & 0.6150          & 64 & 685.8 & 42  & 52  \\
+		\hline
+		\multirow{2}{*}{Bench}    & \smash[b]{Single Category} & 0.2193 & 21.37          & 488.4          & 0.5202          & 64 & 76.3  & 148 & 188 \\
+		                          & Whole Dataset              & 0.2156 & \textbf{16.02} & \textbf{473.8} & \textbf{0.5234} & 64 & 685.8 & 42  & 52  \\
+		\hline
+		\multirow{2}{*}{Car}      & \smash[b]{Single Category} & 0.2295 & \textbf{19.45} & \textbf{481.1} & \textbf{0.6859} & 64 & 181.9 & 157 & 197 \\
+		                          & Whole Dataset              & 0.2476 & 23.65          & 565.4          & 0.6646          & 64 & 685.8 & 42  & 52  \\
+		\hline
+		\multirow{2}{*}{Chair}    & \smash[b]{Single Category} & 0.2176 & \textbf{18.11} & \textbf{471.6} & \textbf{0.6683} & 64 & 283.9 & 163 & 203 \\
+		                          & Whole Dataset              & 0.2413 & 25.94          & 578.6          & 0.6076          & 64 & 685.8 & 42  & 52  \\
+		\hline
+		\multirow{2}{*}{Sofa}     & \smash[b]{Single Category} & 0.2074 & 16.97          & \textbf{438.6} & \textbf{0.8069} & 64 & 138.8 & 159 & 199 \\
+		                          & Whole Dataset              & 0.2104 & \textbf{15.83} & 441.2          & 0.8013          & 64 & 685.8 & 42  & 52  \\
+		\hline
+		\makecell[l]{All}         & Whole Dataset           & 0.2261 & 23.38          & 541.9                     & 0.6440          & 64 & 685.8 & 42  & 52  \\
+		\hline
+	\end{tabular}
+	\end{adjustbox}
+\end{table}
+
+
+\subsection{Unseen~Shape~Class~Reconstruction}
+\label{sec:unseen_class_experiment}
+
+The model trained on the ShapeNet dataset can be used to reconstruct unseen shape categories. To demonstrate, we run inference on the person, sink, and stairs categories from the ModelNet40 dataset~\cite{Wu2015}.
+
+The results are shown in Table~\ref{tab:unseen_class_comparison} and a visual comparison is shown in Figure~\ref{fig:unseen_class_renders}. The reconstruction quality of the unseen shape categories is much lower than on the ShapeNet dataset. The best category is person at~0.41 IoU and the worst is stairs at~0.24 IoU. This is compared to the average IoU metric of~0.64 on the ShapeNet dataset. However, the model succeeds in creating a rough block-out of the target shape and demonstrates a level of generalization. 
+
+\begin{figure}[!htb]
+	\centering
+	\captionsetup[subfigure]{justification=centering}
+	\begin{subfigure}{\textwidth}
+		\centering
+		\includegraphics[width=0.13\textwidth]{Images/Unseen Category Renders/Person TARGET.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/Unseen Category Renders/Sink TARGET.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/Unseen Category Renders/Stairs TARGET.png}
+		\caption{Target ModelNet40 shapes}
+	\end{subfigure}
+
+	\begin{subfigure}{\textwidth}
+		\centering
+		\includegraphics[width=0.13\textwidth]{Images/Unseen Category Renders/Person ShapeNet.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/Unseen Category Renders/Sink ShapeNet.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/Unseen Category Renders/Stairs ShapeNet.png}
+		\caption{ShapeNet trained model reconstructions}
+	\end{subfigure}
+	\caption{Target shapes from the ModelNet40 dataset (top row) and reconstructions created by a model trained on the ShapeNet dataset (bottom row).}
+	\label{fig:unseen_class_renders}
+\end{figure}
+
+\begin{table}[!htb]
+	\centering
+%	\singlespace
+	\caption{Reconstruction accuracy metrics for ModelNet40 reconstructions created by a model trained on the ShapeNet dataset.}
+	\label{tab:unseen_class_comparison}
+%	\footnotesize
+	\setlength{\tabcolsep}{3pt}
+	\setcellgapes{4pt}
+	\makegapedcells
+	\renewcommand{\bfdefault}{b}
+	\begin{adjustbox}{scale=0.85}
+	\begin{tabular}{|l|r|r|r|r|}
+		\hline
+		\makecell{Shape\\Category}& \makecell{Best\\Loss} & \makecell{Best\\CD} & \makecell{Best\\EMD} & \makecell{Best\\IoU} \\
+		\Xhline{1pt}
+		Person & 0.3197 & 48.27 & 848.9  & 0.4096 \\
+		\hline
+		Sink   & 0.2730 & 50.20 & 710.2  & 0.3725 \\
+		\hline
+		Stairs & 0.3344 & 84.11 & 1,041.9 & 0.2437 \\
+		\hline
+		All    & 0.3083 & 61.76 & 868.3  & 0.3371 \\
+		\hline
+	\end{tabular}
+	\end{adjustbox}
+\end{table}
+
+
+\subsection{Partial~Reconstruction~Refinement}
+\label{sec:partial_recon_experiment}
+
+A unique benefit of the cascaded refinement architecture is the ability to complete a partial reconstruction. We demonstrate this ability by creating a small subset of the ShapeNet dataset with occluded geometry. Ten mesh samples were randomly selected from each of the airplane, bench, car, chair, and sofa categories. Since ShapeNet includes part segmentation data for each sample, we leverage this information to cleanly remove a part of each target mesh. Lastly, we apply our standard SDF processing pipeline to create a~50-sample occluded shape dataset. During inference, we skip the initial prediction pass by inputting the occluded dataset sample as though it were the output from the previous cascade and running only two passes. Results are presented with and without the pruning postprocessing applied.
+
+The accuracy metrics in Table~\ref{tab:partial_recon_comparison} and the visual comparison in Figure~\ref{fig:partial_recon_renders} show that both the single-category models and the all-category model succeed in completing the partial reconstruction. The accuracy metrics are misleading since the intact portion of the target shape skews the result positively. The reconstruction quality of the predicted missing volumes is comparable to the unseen shape category results. Volume is generally added in the missing region and not over the existing shape, but surface detail is lacking. The single-category trained model shows signs of a learned shape template, such as the horizontal slats on the bench reconstruction that are absent from the all-category model. However, the accuracy metrics show that the all-category model performs better on average. Pruning had a positive effect on all accuracy metrics across the board.
+
+This experiment demonstrates that the cascades are not structured. If each cascade were designated a specific portion of a shape template to predict, the model would fail to consistently restore randomized parts of the target shape. The ability to do so indicates that the encoder can compare the target input against the initial reconstruction input to determine what volume is missing.
+
+
+\begin{figure}[!htb]
+	\centering
+	\captionsetup[subfigure]{justification=centering}
+	\begin{subfigure}{\textwidth}
+		\centering
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Airplane TARGET.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Bench TARGET.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Car TARGET.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Chair TARGET.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Sofa TARGET.png}
+		\caption{Target}
+	\end{subfigure}
+
+	\begin{subfigure}{\textwidth}
+		\centering
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Airplane Occluded.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Bench Occluded.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Car Occluded.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Chair Occluded.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Sofa Occluded.png}
+		\caption{Partially complete input}
+	\end{subfigure}
+
+	\begin{subfigure}{\textwidth}
+		\centering
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Airplane Single Category.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Bench Single Category.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Car Single Category.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Chair Single Category.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Sofa Single Category.png}
+		\caption{Single-category ShapeNet model}
+	\end{subfigure}
+
+	\begin{subfigure}{\textwidth}
+		\centering
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Airplane Single Category Pruned.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Bench Single Category Pruned.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Car Single Category Pruned.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Chair Single Category Pruned.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Sofa Single Category Pruned.png}
+		\caption{Single-category ShapeNet model, pruned}
+	\end{subfigure}
+
+	\begin{subfigure}{\textwidth}
+		\centering
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Airplane Whole Dataset.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Bench Whole Dataset.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Car Whole Dataset.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Chair Whole Dataset.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Sofa Whole Dataset.png}
+		\caption{All-category ShapeNet model}
+	\end{subfigure}
+
+	\begin{subfigure}{\textwidth}
+		\centering
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Airplane Whole Dataset Pruned.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Bench Whole Dataset Pruned.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Car Whole Dataset Pruned.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Chair Whole Dataset Pruned.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.1296\textwidth]{Images/Partial Reconstruction Renders/Sofa Whole Dataset Pruned.png}
+		\caption{All-category ShapeNet model, pruned}
+	\end{subfigure}
+	\caption{Refinement of partially complete shapes by single-category and all-category ShapeNet models. Results are shown with and without pruning.}
+	\label{fig:partial_recon_renders}
+\end{figure}
+
+\begin{table}[!htb]
+	\centering
+%	\singlespace
+	\caption{Partial shape refinement metrics for single-category and all-category trained models, both with and without pruning.}
+	\label{tab:partial_recon_comparison}
+%	\footnotesize
+	\setlength{\tabcolsep}{3pt}
+	\setcellgapes{4pt}
+	\makegapedcells
+	\renewcommand{\bfdefault}{b}
+	\begin{adjustbox}{scale=0.80}
+	\begin{tabular}{|l|l!{\vrule width 1pt}r|r!{\vrule width 1pt}r|r!{\vrule width 1pt}r|r!{\vrule width 1pt}}
+		\hline
+		\multicolumn{1}{|c|}{\multirowcell{2}{Shape Category}} & \multicolumn{1}{c!{\vrule width 1pt}}{\multirowcell{2}{Training Set}} & \multicolumn{2}{c!{\vrule width 1pt}}{CD} & \multicolumn{2}{c!{\vrule width 1pt}}{EMD} & \multicolumn{2}{c!{\vrule width 1pt}}{IoU} \\
+		\cline{3-8}
+		 & & \makecell{Unpruned} & \makecell{Pruned} & \makecell{Unpruned} & \makecell{Pruned} & \makecell{Unpruned} & \makecell{Pruned} \\
+		\Xhline{1pt}
+		\multirow{2}{*}{Airplane} & \smash[b]{Single Category} & 24.75          & 11.20          & 567.2          & \textbf{285.7} & 0.7497          & \textbf{0.9146} \\
+		                          & Whole Dataset              & \textbf{14.06} & \textbf{7.17}  & \textbf{414.5} & 286.3          & \textbf{0.8189} & 0.9101          \\
+		\hline
+		\multirow{2}{*}{Bench}    & \smash[b]{Single Category} & 19.72          & 17.26          & \textbf{484.7} & \textbf{315.7} & \textbf{0.7007} & 0.7553          \\
+		                          & Whole Dataset              & \textbf{12.07} & \textbf{6.40}  & 500.2          & 333.8          & 0.6661          & \textbf{0.8256} \\
+		\hline
+		\multirow{2}{*}{Car}      & \smash[b]{Single Category} & 31.49          & 25.91          & 532.1          & 442.0          & 0.7666          & 0.8420          \\
+		                          & Whole Dataset              & \textbf{16.79} & \textbf{12.55} & \textbf{491.2} & \textbf{367.3} & \textbf{0.7958} & \textbf{0.8690} \\
+		\hline
+		\multirow{2}{*}{Chair}    & \smash[b]{Single Category} & \textbf{45.30} & 46.71          & \textbf{307.5} & \textbf{293.2} & \textbf{0.8599} & \textbf{0.8751} \\
+		                          & Whole Dataset              & 53.60          & \textbf{12.56} & 705.5          & 379.1          & 0.7109          & 0.8580          \\
+		\hline
+		\multirow{2}{*}{Sofa}     & \smash[b]{Single Category} & 49.20          & 38.54          & 833.2          & 695.3          & 0.7265          & 0.7870          \\
+		                          & Whole Dataset              & \textbf{20.81} & \textbf{12.07} & \textbf{572.7} & \textbf{412.4} & \textbf{0.7809} & \textbf{0.8629} \\
+		\hline
+		\multirow{2}{*}{All}      & \smash[b]{Single Category} & 34.09          & 27.92          & 545.0          & 406.4          & \textbf{0.7607} & 0.8348          \\
+		                          & Whole Dataset              & \textbf{23.47} & \textbf{10.15} & \textbf{536.8} & \textbf{355.8} & 0.7545          & \textbf{0.8651} \\
+		\hline
+	\end{tabular}
+	\end{adjustbox}
+\end{table}
+
+
+\subsection{Comparison~to~Prior~Work}
+\label{sec:prior_work_comparison}
+
+We run performance tests to compare CSG-CRN to prior works in the same domain. We benchmark against the state-of-the-art models in unsupervised and generalized primitive prediction networks for 3D shape reconstruction. The selected works for comparison are SuperDec~\cite{Fedele2025}, the pretrained model of CAPRI-Net~\cite{Yu2022}, BSP-Net~\cite{Chen2020}, and UCSG-Net~\cite{Kania2020}. Although the authors only published per-category models, we also compare results against CSG-Stump~\cite{Ren2021}. Other strong works in primitive and CSG reconstruction have been published but were omitted from the study due to differences in problem scope. D\textsuperscript{2}CSG~\cite{Yu2023} is not generalizable and optimizes single shapes. PrimitiveAnything~\cite{Ye2025} requires a supervised dataset of primitive assemblies. And ANF-CSG~\cite{Liu2026} requires test-time optimization.
+
+The models are tested on a dataset of seen (ShapeNet) and unseen (ModelNet40) shape categories. CSG-CRN is retrained on the same~13 shape categories and test set as the related works. We trained with a batch size of~128 and rotation augmentation enabled. Dynamic minimum primitive size and pruning are applied to the output. For the ShapeNet dataset, performance is measured on the~785 test samples reserved by all five models. For the unseen dataset, we use the same~56 shape samples in the person, sink, and stairs categories as the \nameref{sec:unseen_class_experiment} experiment.
+
+Special care is required when reproducing results for SuperDec. The model was trained with a different canonical frame that was rotated about the vertical axis by~90$^\circ$ compared to the ShapeNet dataset. We found the results for SuperDec improved when corrected for rotation, and we present the improved results in this section.
+
+The CD metrics presented in this section are not comparable to the earlier experiments. All other testing on CSG-CRN used the \texttt{ChamferDistance} library~\cite{Jatavallabhula2024, Ravi2020} with~10,000 samples, Marching Cubes resolution of~512, unit sphere bounds, sum reduction, and no scaling. To align with the testing methods of the previous work, the CD metrics are computed with~4,096 samples, Marching Cubes resolution of~128, box bounds, mean reduction, and a final scaling of~1,000.
+
+For the~13 seen ShapeNet categories, the results in Table~\ref{tab:prior_work_seen_comparison} show that CSG-CRN has the highest average accuracy metrics by a healthy margin. CSG-CRN ranked best on all three accuracy metrics, CD, EMD, and IoU, for all~13 shape categories. The visual comparison in Figure~\ref{fig:prior_work_seen_renders} shows that CSG-CRN outputs smoother and more detailed reconstructions than its competitors, which is especially evident in the watercraft category.
+
+Unlike the other related works, CSG-Stump has no published weights for a model trained on multiple shape categories. We use the five CSG-CRN models trained in the \nameref{sec:shapenet_experiment} section and compare them against five of the twelve published models for CSG-Stump. Testing was performed on~187 samples that appear in the test sets of both methods. The results in Table~\ref{tab:prior_work_single_category_comparison} show that CSG-CRN outperforms CSG-Stump in all metrics across all five categories.
+
+Tests were also run for unseen shape categories using the three ModelNet40 categories used in the \nameref{sec:unseen_class_experiment} section. The accuracy results are shown in Table~\ref{tab:prior_work_unseen_comparison} and the visual comparison is shown in Figure~\ref{fig:prior_work_unseen_renders}. Again, CSG-CRN outperforms all competing models in all three accuracy metrics in each of the shape categories. The renders reveal that CSG-CRN represents key features more clearly. The person reconstruction has an identifiable head, torso, and legs. And the sink reconstruction models a concavity for the basin, although oversized.
+
+\begin{figure}[!htb]
+	\centering
+	\captionsetup[subfigure]{justification=centering,font=footnotesize}
+	\begin{subfigure}[t]{0.145\textwidth}
+		\centering
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Cabinet TARGET.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Display TARGET.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Table TARGET.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Telephone TARGET.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Watercraft TARGET.png}
+		\caption{\adjustbox{scale=0.90}{Target}}
+	\end{subfigure}%
+	\begin{subfigure}[t]{0.145\textwidth}
+		\centering
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Cabinet CSG-CRN.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Display CSG-CRN.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Table CSG-CRN.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Telephone CSG-CRN.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Watercraft CSG-CRN.png}
+		\caption{\adjustbox{scale=0.90}{CSG-CRN}}
+	\end{subfigure}%
+	\begin{subfigure}[t]{0.145\textwidth}
+		\centering
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Cabinet SuperDec.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Display SuperDec.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Table SuperDec.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Telephone SuperDec.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Watercraft SuperDec.png}
+		\caption{\adjustbox{scale=0.90}{SuperDec}}
+	\end{subfigure}%
+	\begin{subfigure}[t]{0.145\textwidth}
+		\centering
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Cabinet CAPRI-Net.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Display CAPRI-Net.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Table CAPRI-Net.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Telephone CAPRI-Net.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Watercraft CAPRI-Net.png}
+		\caption{\adjustbox{scale=0.90}{CAPRI-Net}}
+	\end{subfigure}%
+	\begin{subfigure}[t]{0.145\textwidth}
+		\centering
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Cabinet BSP-Net.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Display BSP-Net.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Table BSP-Net.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Telephone BSP-Net.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Watercraft BSP-Net.png}
+		\caption{\adjustbox{scale=0.90}{BSP-Net}}
+	\end{subfigure}%
+	\begin{subfigure}[t]{0.145\textwidth}
+		\centering
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Cabinet UCSG-Net.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Display UCSG-Net.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Table UCSG-Net.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Telephone UCSG-Net.png}
+
+		\includegraphics[width=0.72\linewidth]{Images/Prior Work ShapeNet Renders/Watercraft UCSG-Net.png}
+		\caption{\adjustbox{scale=0.90}{UCSG-Net}}
+	\end{subfigure}
+	\caption{Comparison of model output renders on the~13 seen ShapeNet categories.}
+	\label{fig:prior_work_seen_renders}
+\end{figure}
+
+\begin{table}[!htb]
+	\centering
+%	\singlespace
+	\caption{Performance comparison of models on the~13 seen ShapeNet categories.}
+	\label{tab:prior_work_seen_comparison}
+%	\footnotesize
+	\setlength{\tabcolsep}{3pt}
+	\setcellgapes{4pt}
+	\makegapedcells
+	\renewcommand{\bfdefault}{b}
+	\begin{adjustbox}{scale=0.85}
+	\begin{tabular}{|l|r|r|r|}
+		\hline
+		\makecell{Model} & \makecell{CD} & \makecell{EMD} & \makecell{IoU} \\
+		\Xhline{1pt}
+		CSG-CRN   & \textbf{0.413}  & \textbf{25.06}  & \textbf{0.6885} \\
+		\hline
+		SuperDec  & 0.622           & 31.84           & 0.5561          \\
+		\hline
+		CAPRI-Net & 0.724           & 31.40           & 0.5993          \\
+		\hline
+		BSP-Net   & 0.761           & 32.77           & 0.5913          \\
+		\hline
+		UCSG-Net  & 2.177           & 46.55           & 0.5217          \\
+		\hline
+	\end{tabular}
+	\end{adjustbox}
+\end{table}
+
+\begin{table}[!htb]
+	\centering
+%	\singlespace
+	\caption{Performance comparison of CSG-CRN versus CSG-Stump on~5 ShapeNet categories. Both methods are tested with single-category trained models.}
+	\label{tab:prior_work_single_category_comparison}
+%	\footnotesize
+	\setlength{\tabcolsep}{2.7pt}
+	\setcellgapes{4pt}
+	\makegapedcells
+	\renewcommand{\bfdefault}{b}
+	\begin{adjustbox}{scale=0.785}
+	\begin{tabular}{|l|r|r|r|r|r|r|r|r|r|r|r|r|}
+		\hline
+		\multicolumn{1}{|c|}{\multirowcell{2}{Model}} & \multicolumn{2}{c|}{Airplane} & \multicolumn{2}{c|}{Bench} & \multicolumn{2}{c|}{Car} & \multicolumn{2}{c|}{Chair} & \multicolumn{2}{c|}{Sofa} & \multicolumn{2}{c|}{All} \\
+		\cline{2-13}
+		& \makecell{CD} & \makecell{IoU} & \makecell{CD} & \makecell{IoU} & \makecell{CD} & \makecell{IoU} & \makecell{CD} & \makecell{IoU} & \makecell{CD} & \makecell{IoU} & \makecell{CD} & \makecell{IoU} \\
+		\Xhline{1pt}
+		CSG-CRN   & \textbf{0.163} & \textbf{0.6817} & \textbf{0.614} & \textbf{0.5149} & \textbf{0.515} & \textbf{0.6642} & \textbf{0.478} & \textbf{0.6660} & \textbf{0.514} & \textbf{0.7797} & \textbf{0.446} & \textbf{0.6715} \\
+		\hline
+		CSG-Stump & 0.499 & 0.4465 & 1.008 & 0.4623 & 0.627 & 0.6503 & 1.201 & 0.5217 & 0.760 & 0.7474 & 0.806 & 0.5728 \\
+		\hline
+	\end{tabular}
+	\end{adjustbox}
+\end{table}
+
+
+\begin{figure}[!htb]
+	\centering
+	\captionsetup[subfigure]{justification=centering,font=footnotesize}
+	\begin{subfigure}[t]{0.145\textwidth}
+		\centering
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Person TARGET.png}
+
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Sink TARGET.png}
+
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Stairs TARGET.png}
+		\caption{\adjustbox{scale=0.90}{Target}}
+	\end{subfigure}%
+	\begin{subfigure}[t]{0.145\textwidth}
+		\centering
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Person CSG-CRN.png}
+
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Sink CSG-CRN.png}
+
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Stairs CSG-CRN.png}
+		\caption{\adjustbox{scale=0.90}{CSG-CRN}}
+	\end{subfigure}%
+	\begin{subfigure}[t]{0.145\textwidth}
+		\centering
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Person SuperDec.png}
+
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Sink SuperDec.png}
+
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Stairs SuperDec.png}
+		\caption{\adjustbox{scale=0.90}{SuperDec}}
+	\end{subfigure}%
+	\begin{subfigure}[t]{0.145\textwidth}
+		\centering
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Person CAPRI-Net.png}
+
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Sink CAPRI-Net.png}
+
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Stairs CAPRI-Net.png}
+		\caption{\adjustbox{scale=0.90}{CAPRI-Net}}
+	\end{subfigure}%
+	\begin{subfigure}[t]{0.145\textwidth}
+		\centering
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Person BSP-Net.png}
+
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Sink BSP-Net.png}
+
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Stairs BSP-Net.png}
+		\caption{\adjustbox{scale=0.90}{BSP-Net}}
+	\end{subfigure}%
+	\begin{subfigure}[t]{0.145\textwidth}
+		\centering
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Person UCSG-Net.png}
+
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Sink UCSG-Net.png}
+
+		\includegraphics[width=0.79\linewidth]{Images/Prior Work ModelNet40 Renders/Stairs UCSG-Net.png}
+		\caption{\adjustbox{scale=0.90}{UCSG-Net}}
+	\end{subfigure}
+	\caption{Comparison of model output on the unseen ModelNet40 categories.}
+	\label{fig:prior_work_unseen_renders}
+\end{figure}
+
+\begin{table}[!htb]
+	\centering
+%	\singlespace
+	\caption{Performance comparison of models on the ModelNet40 categories.}
+	\label{tab:prior_work_unseen_comparison}
+%	\footnotesize
+	\setlength{\tabcolsep}{3pt}
+	\setcellgapes{4pt}
+	\makegapedcells
+	\renewcommand{\bfdefault}{b}
+	\begin{adjustbox}{scale=0.785}
+	\begin{tabular}{|l|r|r|r|r|r|r|r|r|r|r|r|r|}
+		\hline
+		\multicolumn{1}{|c|}{\multirowcell{2}{Model}} & \multicolumn{3}{c|}{Person} & \multicolumn{3}{c|}{Sink} & \multicolumn{3}{c|}{Stairs} & \multicolumn{3}{c|}{All} \\
+		\cline{2-13}
+		                       & \makecell{CD} & \makecell{EMD} & \makecell{IoU} & \makecell{CD} & \makecell{EMD} & \makecell{IoU} & \makecell{CD} & \makecell{EMD} & \makecell{IoU} & \makecell{CD} & \makecell{EMD} & \makecell{IoU} \\
+		\Xhline{1pt}
+		CSG-CRN   & \textbf{0.650}  & \textbf{31.45}  & \textbf{0.4863} & \textbf{0.851}  & \textbf{32.36}  & \textbf{0.3863} & \textbf{1.035}  & \textbf{38.52}  & \textbf{0.3231} & \textbf{0.859}  & \textbf{34.30}  & \textbf{0.3923} \\
+		\hline
+		SuperDec  & 0.958           & 41.89           & 0.4211          & 1.190           & 37.89           & 0.3085          & 1.435           & 46.83           & 0.2834          & 1.211           & 42.23           & 0.3317          \\
+		\hline
+		CAPRI-Net & 1.973           & 56.42           & 0.3670          & 1.639           & 41.09           & 0.3316          & 4.306           & 67.47           & 0.2250          & 2.687           & 54.89           & 0.3036          \\
+		\hline
+		BSP-Net   & 2.810           & 74.43           & 0.2940          & 2.823           & 61.83           & 0.2577          & 5.297           & 85.47           & 0.1812          & 3.703           & 73.88           & 0.2407          \\
+		\hline
+		UCSG-Net  & 3.180           & 66.72           & 0.2856          & 3.383           & 60.97           & 0.2568          & 8.354           & 91.42           & 0.1726          & 5.101           & 73.49           & 0.2350          \\
+		\hline
+	\end{tabular}
+	\end{adjustbox}
+\end{table}
+
+
+\section{Discussion}
+\label{chap:discussion}
+
+This section summarizes the main insights gained from the \nameref{chap:experiments_and_results} section. Our results from the \nameref{sec:prims_per_cascade_experiment} experiment are summarized in Figure~\ref{fig:prims_per_cascade_comparison}. This result proves our hypothesis that cascaded refinement networks are an effective strategy for structured 3D reconstruction tasks. The same network architecture performs significantly better in a cascaded refinement configuration as opposed to the traditional end-to-end feedforward configuration.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=0.85\textwidth]{Images/Cascade Configuration Figure.png}
+	\caption{Bar graph of the data in Table~\ref{tab:prims_per_cascade_comparison} comparing the performance of cascaded refinement strategies. Lower is better for CD and EMD. Higher is better for IoU. The cascaded refinement configuration format is~$\text{primitives per cascade} \times \text{number of cascades}$.}
+	\label{fig:prims_per_cascade_comparison}
+\end{figure}
+
+The \nameref{sec:prior_work_comparison} experiment further demonstrates the viability of cascaded refinement. Figure~\ref{fig:prior_work_seen_comparison} shows the CSG-CRN model ranking first by a wide margin against competing models in all accuracy metrics. We attribute the high performance to the cascaded refinement strategy considering the same encoder and decoder architectures have been implemented in prior work to less success.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=0.85\textwidth]{Images/Prior Work Seen Comparison.png}
+	\caption{Bar graph of the data in Table~\ref{tab:prior_work_seen_comparison} comparing model performance on seen shape categories. Lower is better for CD and EMD. Higher is better for IoU.}
+	\label{fig:prior_work_seen_comparison}
+\end{figure}
+
+Figure~\ref{fig:prior_work_unseen_comparison} shows the performance comparison on unseen shape categories. Again, CSG-CRN outperforms competing models by a large margin. This result demonstrates that the cascaded refinement strategy enables strong generalizability to unseen shapes.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=0.85\textwidth]{Images/Prior Work Unseen Comparison.png}
+	\caption{Bar graph of the data in Table~\ref{tab:prior_work_unseen_comparison} comparing model performance on unseen shape categories. Lower is better for CD and EMD. Higher is better for IoU.}
+	\label{fig:prior_work_unseen_comparison}
+\end{figure}
+
+
+\section{Real~World~Use}
+\label{chap:real_world_use}
+
+We demonstrate an example of a real use case for CSG-CRN. Namely, we extract a point cloud from a video using photogrammetry and reconstruct a CSG model.
+
+\subsection{Photogrammetry~Reconstruction}
+\label{sec:photogrammetry_reconstruction}
+
+A unique benefit of the point cloud input format for CSG-CRN is the flexibility in acquiring input data. Surface point clouds can be easily generated using photogrammetry techniques. And a surface point cloud can be augmented into an SDF point cloud input suitable for CSG-CRN.
+
+To demonstrate, we took videos circling~360 degrees around three objects. The \texttt{FFmpeg}~\cite{FFmpeg2026} tool was used to extract frames from the video. And \texttt{COLMAP}~\cite{schoenberger2016sfm} was used to create depth maps and output a point cloud scan. Some preprocessing is applied to the raw points to remove outliers, orient the shape into a canonical frame, and remove the floor plane. Similar to the ShapeNet dataset processing, near-surface sample points can be generated by applying Gaussian noise to the surface points. Distances for both near-surface and uniform points can be approximated using a K-d tree to find the closest surface sample.
+
+We apply this process to produce three SDF shape samples to run inference on. We experiment with the single-category model trained on the ShapeNet car subset and the all-category model. The car subject is a known shape category that both models trained on while the rabbit and teddy bear subjects are unknown categories. Since there is no ground-truth mesh to validate against, we compute accuracy as the IoU metric between the reconstruction and input SDF point clouds.
+
+The reconstructions and accuracy metrics are presented in Figure~\ref{fig:photogrammetry_renders}. As expected, the single-category model produced the best reconstruction of the four. It produced a smooth surface and a more defined windshield than the all-category model did. The all-category model produced a decent approximation of the rabbit. The general shape is correct and contains a head and ears, but it lacks much detail. The reconstruction of the teddy bear sample is the worst result, with the model failing to reconstruct recognizable shapes.
+
+
+\begin{figure}[!htb]
+	\centering
+	\captionsetup[subfigure]{justification=centering}
+	\begin{subfigure}{\textwidth}
+		\centering
+		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Car Video Frame.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Rabbit Bell Video Frame.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Teddy Bear Video Frame.png}
+		\caption{Video scan}
+	\end{subfigure}
+	
+	\begin{subfigure}{\textwidth}
+		\centering
+		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Car Point Cloud.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Rabbit Bell Point Cloud.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Teddy Bear Point Cloud.png}
+		\caption{Extracted point cloud}
+	\end{subfigure}
+	
+	\begin{subfigure}{\textwidth}
+		\centering
+		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Car Reconstruction Whole Dataset.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Rabbit Bell Reconstruction.png}
+		\hspace{0.03\textwidth}
+		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Teddy Bear Reconstruction.png}
+		
+		\footnotesize
+		\makebox[0.13\textwidth]{IoU 0.8865}
+		\hspace{0.03\textwidth}
+		\makebox[0.13\textwidth]{IoU 0.7252}
+		\hspace{0.03\textwidth}
+		\makebox[0.13\textwidth]{IoU 0.6242}
+		\caption{All-category ShapeNet model reconstruction}
+	\end{subfigure}
+	
+	\begin{subfigure}{\textwidth}
+		\centering
+		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Car Reconstruction Single Category.png}
+		
+		\footnotesize
+		\makebox[0.13\textwidth]{IoU 0.8986}
+		\caption{Single-category car model reconstruction}
+	\end{subfigure}
+	\caption{Reconstructing CSG models from video. The first row depicts frames from the video scan. The second row shows the surface point clouds extracted through photogrammetry. And the last two rows show CSG-CRN reconstructions.}
+	\label{fig:photogrammetry_renders}
+\end{figure}
+
+
+\subsection{Test~Time~Optimization}
+\label{sec:test_time_optimization}
+
+The reconstruction results for the unseen rabbit and bear shape categories were significantly worse than for the seen shape car category. The accuracy for these shapes can be increased using Test Time Optimization (TTO)~\cite{Sun2020}. Before producing a reconstruction, the pre-trained model is further trained on the target shape. We create a dataset of one shape and optimize for~300 iterations before producing the reconstruction. The improved results are presented in Figure~\ref{fig:photogrammetry_test_time_optimization}. The reconstructions are much cleaner for the rabbit and bear shapes which now have correct heads and ears. The car model did not improve much since the result without TTO was already accurate. The tradeoff for using this technique is that the inference time grows from approximately~100~milliseconds to several minutes.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Car Test Time Optimization.png}
+	\hspace{0.03\textwidth}
+	\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Rabbit Bell Test Time Optimization.png}
+	\hspace{0.03\textwidth}
+	\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Teddy Bear Test Time Optimization.png}
+	
+	{\footnotesize
+		\makebox[0.13\textwidth]{IoU 0.9257}
+		\hspace{0.03\textwidth}
+		\makebox[0.13\textwidth]{IoU 0.8781}
+		\hspace{0.03\textwidth}
+		\makebox[0.13\textwidth]{IoU 0.8985}
+		
+	}
+	\caption{All-category ShapeNet model with TTO reconstruction.}
+	\label{fig:photogrammetry_test_time_optimization}
+\end{figure}
+
+\subsection{CSG~Export}
+\label{sec:csg_export}
+
+Lastly, the optimized reconstructions can be exported directly as a CSG model file without needing to remesh. The \texttt{MagicaCSG} CSG editor supports the roundness and blending parameters output by CSG-CRN. We provide an export utility to export a reconstruction in the .mcsg format so it can be imported and edited in \texttt{MagicaCSG}. A screenshot of the optimized bear reconstruction opened in \texttt{MagicaCSG} is shown in Figure~\ref{fig:magicacsg_teddy_bear}.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=0.85\textwidth]{Images/Photogrammetry Renders/MagicaCSG Teddy Bear.png}
+	\caption{Photogrammetry reconstruction imported into \texttt{MagicaCSG} as a CSG model.}
+	\label{fig:magicacsg_teddy_bear}
+\end{figure}
+
+
+\section{Conclusion}
+\label{chap:conclusion}
+
+In this work, we presented the CSG-CRN architecture and demonstrated its ability to reconstruct and refine 3D shapes using cascaded refinement. We show that CSG-CRN is capable of achieving higher reconstruction accuracy than related works in the domain. We proved the efficacy of cascaded refinement when applied to 3D reconstruction. And we provide an example of a real-world use case.
+
+There are several areas of improvement remaining with the CSG-CRN implementation that can be addressed in future work. Since the model has a fixed output size once trained, each primitive may not be contributing to the reconstruction. A stop output would allow the model to dynamically control the number of primitives needed for a target shape and simplify the output. The generalizability and output scope of CSG-CRN can be enhanced by dynamically changing the section of a target shape fed to the network as the reconstruction progresses. And the general capabilities of the model can be enhanced by updating the encoder and decoder networks.
+
+
+\section{Data~Availability}
+\label{chap:data_availability}
+
+The implementation of CSG-CRN is available in the GitHub repository at \href{https://github.com/AlexWolski/CSG-CRN}{\nolinkurl{github.com/AlexWolski/CSG-CRN}}. All datasets and trained model weights used in the experiments are available in the Hugging Face repository at \href{https://huggingface.co/datasets/AlexWolski/CSGCRN-SDF-Dataset}{\nolinkurl{huggingface.co/datasets/AlexWolski/CSGCRN-SDF-Dataset}}.
+
+
+\bibliographystyle{plain}
+\bibliography{PaperReferences}
+
+
+\end{document}
