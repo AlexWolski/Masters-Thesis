@@ -1129,51 +1129,70 @@ The reconstructions and accuracy metrics are presented in Figure~\ref{fig:photog
 
 \begin{figure}[!htb]
 	\centering
-	\captionsetup[subfigure]{justification=centering}
-	\begin{subfigure}{\textwidth}
+	\captionsetup[subfigure]{justification=centering,font=footnotesize}
+	\begin{subfigure}[t]{0.21\textwidth}
 		\centering
-		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Car Video Frame.png}
-		\hspace{0.03\textwidth}
-		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Rabbit Bell Video Frame.png}
-		\hspace{0.03\textwidth}
-		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Teddy Bear Video Frame.png}
+		\footnotesize
+		\includegraphics[width=0.619\linewidth]{Images/Photogrammetry Renders/Car Video Frame.png}
+
+		\phantom{IoU 0.8865}
+
+		\includegraphics[width=0.619\linewidth]{Images/Photogrammetry Renders/Rabbit Bell Video Frame.png}
+
+		\phantom{IoU 0.7252}
+
+		\includegraphics[width=0.619\linewidth]{Images/Photogrammetry Renders/Teddy Bear Video Frame.png}
+
+		\phantom{IoU 0.6242}
 		\caption{Video scan}
-	\end{subfigure}
-	
-	\begin{subfigure}{\textwidth}
+	\end{subfigure}%
+	\begin{subfigure}[t]{0.21\textwidth}
 		\centering
-		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Car Point Cloud.png}
-		\hspace{0.03\textwidth}
-		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Rabbit Bell Point Cloud.png}
-		\hspace{0.03\textwidth}
-		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Teddy Bear Point Cloud.png}
+		\footnotesize
+		\includegraphics[width=0.619\linewidth]{Images/Photogrammetry Renders/Car Point Cloud.png}
+
+		\phantom{IoU 0.8865}
+
+		\includegraphics[width=0.619\linewidth]{Images/Photogrammetry Renders/Rabbit Bell Point Cloud.png}
+
+		\phantom{IoU 0.7252}
+
+		\includegraphics[width=0.619\linewidth]{Images/Photogrammetry Renders/Teddy Bear Point Cloud.png}
+
+		\phantom{IoU 0.6242}
 		\caption{Extracted point cloud}
-	\end{subfigure}
-	
-	\begin{subfigure}{\textwidth}
+	\end{subfigure}%
+	\begin{subfigure}[t]{0.21\textwidth}
 		\centering
-		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Car Reconstruction Whole Dataset.png}
-		\hspace{0.03\textwidth}
-		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Rabbit Bell Reconstruction.png}
-		\hspace{0.03\textwidth}
-		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Teddy Bear Reconstruction.png}
-		
 		\footnotesize
-		\makebox[0.13\textwidth]{IoU 0.8865}
-		\hspace{0.03\textwidth}
-		\makebox[0.13\textwidth]{IoU 0.7252}
-		\hspace{0.03\textwidth}
-		\makebox[0.13\textwidth]{IoU 0.6242}
-		\caption{All-category ShapeNet model reconstruction}
-	\end{subfigure}
-	
-	\begin{subfigure}{\textwidth}
+		\includegraphics[width=0.619\linewidth]{Images/Photogrammetry Renders/Car Reconstruction Whole Dataset.png}
+
+		IoU 0.8865
+
+		\includegraphics[width=0.619\linewidth]{Images/Photogrammetry Renders/Rabbit Bell Reconstruction.png}
+
+		IoU 0.7252
+
+		\includegraphics[width=0.619\linewidth]{Images/Photogrammetry Renders/Teddy Bear Reconstruction.png}
+
+		IoU 0.6242
+		\caption{All-category model}
+	\end{subfigure}%
+	\begin{subfigure}[t]{0.21\textwidth}
 		\centering
-		\includegraphics[width=0.13\textwidth]{Images/Photogrammetry Renders/Car Reconstruction Single Category.png}
-		
 		\footnotesize
-		\makebox[0.13\textwidth]{IoU 0.8986}
-		\caption{Single-category car model reconstruction}
+		\includegraphics[width=0.619\linewidth]{Images/Photogrammetry Renders/Car Reconstruction Single Category.png}
+
+		IoU 0.8986
+
+		\phantom{\includegraphics[width=0.619\linewidth]{Images/Photogrammetry Renders/Car Video Frame.png}}
+
+		\phantom{IoU 0.7252}
+
+		\phantom{\includegraphics[width=0.619\linewidth]{Images/Photogrammetry Renders/Car Video Frame.png}}
+
+		\phantom{IoU 0.6242}
+		\caption{Single-category model}
 	\end{subfigure}
 	\caption{Reconstructing CSG models from video. The first row depicts frames from the video scan. The second row shows the surface point clouds extracted through photogrammetry. And the last two rows show CSG-CRN reconstructions.}
 	\label{fig:photogrammetry_renders}
