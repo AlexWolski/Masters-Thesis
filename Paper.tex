@@ -556,50 +556,58 @@ The~512 input size model has the best results in CD and EMD while the~8,192 inpu
 
 \begin{figure}[!htb]
 	\centering
-	\begin{subfigure}{0.13\textwidth}
-		\includegraphics[width=\linewidth]{Images/Input Size Renders/TARGET.png}
-		\caption{Target}
-	\end{subfigure}
+	\captionsetup[subfigure]{justification=centering,font=footnotesize}
+	\begin{minipage}[t]{0.17\textwidth}
+		\begin{subfigure}[t]{\linewidth}
+			\centering
+			\includegraphics[width=0.765\linewidth]{Images/Input Size Renders/TARGET.png}
+			\caption{Target}
+		\end{subfigure}
+	\end{minipage}%
+	\hspace{0.01\textwidth}\vrule\hspace{0.01\textwidth}%
+	\begin{minipage}[t]{0.68\textwidth}
+		\begin{subfigure}[t]{0.25\linewidth}
+			\centering
+			\includegraphics[width=0.765\linewidth]{Images/Input Size Renders/128.png}
+			\caption{128}
+		\end{subfigure}%
+		\begin{subfigure}[t]{0.25\linewidth}
+			\centering
+			\includegraphics[width=0.765\linewidth]{Images/Input Size Renders/256.png}
+			\caption{256}
+		\end{subfigure}%
+		\begin{subfigure}[t]{0.25\linewidth}
+			\centering
+			\includegraphics[width=0.765\linewidth]{Images/Input Size Renders/512.png}
+			\caption{512}
+		\end{subfigure}%
+		\begin{subfigure}[t]{0.25\linewidth}
+			\centering
+			\includegraphics[width=0.765\linewidth]{Images/Input Size Renders/1024.png}
+			\caption{1,024}
+		\end{subfigure}
 
-	\begin{subfigure}{0.13\textwidth}
-		\includegraphics[width=\linewidth]{Images/Input Size Renders/128.png}
-		\caption{128}
-	\end{subfigure}
-	\hspace{0.03\textwidth}
-	\begin{subfigure}{0.13\textwidth}
-		\includegraphics[width=\linewidth]{Images/Input Size Renders/256.png}
-		\caption{256}
-	\end{subfigure}
-	\hspace{0.03\textwidth}
-	\begin{subfigure}{0.13\textwidth}
-		\includegraphics[width=\linewidth]{Images/Input Size Renders/512.png}
-		\caption{512}
-	\end{subfigure}
-	\hspace{0.03\textwidth}
-	\begin{subfigure}{0.13\textwidth}
-		\includegraphics[width=\linewidth]{Images/Input Size Renders/1024.png}
-		\caption{1,024}
-	\end{subfigure}
-
-	\begin{subfigure}{0.13\textwidth}
-		\includegraphics[width=\linewidth]{Images/Input Size Renders/2048.png}
-		\caption{2,048}
-	\end{subfigure}
-	\hspace{0.03\textwidth}
-	\begin{subfigure}{0.13\textwidth}
-		\includegraphics[width=\linewidth]{Images/Input Size Renders/4096.png}
-		\caption{4,096}
-	\end{subfigure}
-	\hspace{0.03\textwidth}
-	\begin{subfigure}{0.13\textwidth}
-		\includegraphics[width=\linewidth]{Images/Input Size Renders/8192.png}
-		\caption{8,192}
-	\end{subfigure}
-	\hspace{0.03\textwidth}
-	\begin{subfigure}{0.13\textwidth}
-		\includegraphics[width=\linewidth]{Images/Input Size Renders/16384.png}
-		\caption{16,384}
-	\end{subfigure}
+		\begin{subfigure}[t]{0.25\linewidth}
+			\centering
+			\includegraphics[width=0.765\linewidth]{Images/Input Size Renders/2048.png}
+			\caption{2,048}
+		\end{subfigure}%
+		\begin{subfigure}[t]{0.25\linewidth}
+			\centering
+			\includegraphics[width=0.765\linewidth]{Images/Input Size Renders/4096.png}
+			\caption{4,096}
+		\end{subfigure}%
+		\begin{subfigure}[t]{0.25\linewidth}
+			\centering
+			\includegraphics[width=0.765\linewidth]{Images/Input Size Renders/8192.png}
+			\caption{8,192}
+		\end{subfigure}%
+		\begin{subfigure}[t]{0.25\linewidth}
+			\centering
+			\includegraphics[width=0.765\linewidth]{Images/Input Size Renders/16384.png}
+			\caption{16,384}
+		\end{subfigure}
+	\end{minipage}
 	\caption{Comparison of output shapes across models trained on eight different input and loss sample sizes.}
 	\label{fig:input_size_renders}
 \end{figure}
