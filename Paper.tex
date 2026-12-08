@@ -355,16 +355,9 @@ This paper explores two training modes for cascaded refinement. Both use the sam
 \subsubsection{Separate~Parameter~Training}
 \label{subsec:separate_parameters}
 
-One approach is to optimize the network weights for each cascade separately. A copy of the CSG-CRN network is appended to the model for each new cascade. The cascades are disjoint since the network layers of one cascade are not connected to the next. We are in essence training the same network multiple times with different input datasets. The first cascade is fully trained on the input dataset. Once complete, the network weights are cloned to form the second cascade, which is then trained on the outputs of the first cascade. This process is repeated until the desired number of cascades has been trained. This training method is depicted in Figure~\ref{fig:separate_training}.
+One approach is to optimize the network weights for each cascade separately. A copy of the CSG-CRN network is appended to the model for each new cascade. The cascades are disjoint since the network layers of one cascade are not connected to the next. We are in essence training the same network multiple times with different input datasets. The first cascade is fully trained on the input dataset. Once complete, the network weights are cloned to form the second cascade, which is then trained on the outputs of the first cascade. This process is repeated until the desired number of cascades has been trained.
 
 This training approach has many downsides. The model size and training time increase linearly with the number of cascades. Network weights are carried over between cascades, but the learning rate is reset and progress is lost. The only advantages are the injection of reconstruction information between cascades and the ability to train the model in sections.
-
-\begin{figure}[!htb]
-	\centering
-	\includegraphics[scale=0.6]{Images/separate_training_figure.pdf}
-	\caption{Separate parameter training. Each cascade is trained and run separately, forming an end-to-end network that is trained in sections.}
-	\label{fig:separate_training}
-\end{figure}
 
 \subsubsection{Shared~Parameter~Training}
 \label{subsec:shared_parameters}
