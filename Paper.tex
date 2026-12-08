@@ -169,11 +169,6 @@ CSG-CRN can predict a union operation~$\min(a,b)$ or a subtraction operation~$\m
 	h = \frac{\max(\alpha - |a - b|, 0)}{\alpha}.
 \end{align*}
 
-\subsection{Marching~Cubes}
-\label{sec:marching_cubes}
-
-The SDF CSG output of CSG-CRN can be exported and directly used by programs such as \texttt{MagicaCSG}~\cite{Ephtracy2022}. Other use cases, such as computing accuracy metrics, require a discretized mesh output. This can be achieved using the Marching Cubes algorithm~\cite{Lorensen1987}. The signed distance is computed for each vertex of a grid encompassing the output bounds. Using the occupancy value of each grid point, the algorithm can determine which cells the surface passes through and generate a mesh face for each of those cells.
-
 \subsection{Accuracy~Metrics}
 \label{sec:accuracy_metrics}
 
@@ -349,7 +344,7 @@ The Shape and Operation heads use a Gumbel-Softmax~\cite{Jang2017} activation fu
 
 Additional processing can be applied to the output CSG model to refine it. We implement a pruning step to remove unneeded output primitives. For a CSG model output containing~$n$ primitives, we perform a batched computation to find the loss of the complete model and all~$n$ variations that omit a single primitive. If one or more of the primitives do not contribute to lowering the loss, we remove the offending primitive added latest to the model. This process repeats until all remaining primitives contribute to the loss. Pruning was only applied for sections~\ref{sec:partial_recon_experiment} and~\ref{sec:prior_work_comparison}.
 
-Another postprocessing step we implement is a dynamic minimum primitive size. Thin primitives may not be registered by the Marching Cubes algorithm at lower resolutions such as~$128^3$. To account for the remeshing resolution, we clamp the minimum primitive dimension to~$\sqrt{3} \cdot \frac{v}{2}$ for add operations, where~$v$ is the length of a grid cell at a given remeshing resolution.
+Another postprocessing step we implement is a dynamic minimum primitive size. Thin primitives may not be registered by the Marching Cubes~\cite{Lorensen1987} remeshing algorithm at lower resolutions such as~$128^3$. To account for the remeshing resolution, we clamp the minimum primitive dimension to~$\sqrt{3} \cdot \frac{v}{2}$ for add operations, where~$v$ is the length of a grid cell at a given remeshing resolution.
 
 
 \section{Experiments~and~Results}
