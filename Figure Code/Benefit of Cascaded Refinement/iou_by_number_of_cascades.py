@@ -2,6 +2,7 @@ import os
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.transforms import ScaledTranslation
 from PIL import Image
 
 
@@ -14,7 +15,7 @@ RESULTS = [
     (4, (0.5238, 0.5659, 0.5651, 0.5553, 0.5603, 0.5647), (0.5083, 0.5490, 0.5620, 0.5656, 0.5643, 0.5647)),
 ]
 
-SEPARATE_LABEL = "Separate models trained on each number of cascades"
+SEPARATE_LABEL = "Separate models trained on\neach number of cascades"
 SEPARATE_COLOR = "#eb6834"
 SEPARATE_MARKER = "o"
 
@@ -24,8 +25,8 @@ ONE_MODEL_MARKER = "X"
 
 MAX_CASCADES = 6
 
-FIG_WIDTH = 3.0
-FIG_HEIGHT = 2.3
+FIG_WIDTH = 1.92
+FIG_HEIGHT = 1.87
 DPI = 600
 
 BACKGROUND_COLOR = "#ffffff"
@@ -38,7 +39,7 @@ X_MARGIN = 0.3
 TICK_FONT_SIZE = 6
 AXIS_FONT_SIZE = 6.5
 LEGEND_FONT_SIZE = 6
-LEGEND_HEIGHT_FRACTION = 0.145
+LEGEND_OFFSET = 0.41
 LEGEND_HANDLE_LENGTH = 2.2
 LAYOUT_PAD = 0.2
 
@@ -65,8 +66,11 @@ def plot_figure(prims, separate_iou, one_model_iou):
         ax.spines[side].set_color(INK_COLOR)
         ax.spines[side].set_linewidth(AXIS_LINE_WIDTH)
 
-    fig.tight_layout(pad=LAYOUT_PAD, rect=(0, LEGEND_HEIGHT_FRACTION, 1, 1))
-    fig.legend(frameon=False, loc="lower center", bbox_to_anchor=(0.5, 0.0), ncol=1, fontsize=LEGEND_FONT_SIZE, labelcolor=INK_COLOR, handlelength=LEGEND_HANDLE_LENGTH, borderaxespad=0)
+    legend_transform = ax.transAxes + ScaledTranslation(0, -LEGEND_OFFSET, fig.dpi_scale_trans)
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, 0), bbox_transform=legend_transform, ncol=1, fontsize=LEGEND_FONT_SIZE, labelcolor=INK_COLOR, handlelength=LEGEND_HANDLE_LENGTH, borderaxespad=0)
+
+    fig.tight_layout(pad=LAYOUT_PAD)
+    fig.tight_layout(pad=LAYOUT_PAD)
 
     out_path = os.path.join(_THIS_DIR, OUTPUT_NAME.format(prims))
     fig.canvas.draw()

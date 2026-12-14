@@ -309,6 +309,92 @@ Another point of interest is the total network size. All separate parameter mode
 The previous section demonstrates that training CSG-CRN on more than one cascade improves performance. This section further explores the mechanism that allows cascaded refinement to achieve better results. We design an experiment to determine if the observed performance gain originates from the nature of our cascaded architecture or the increased input data variety.
 
 
+\begin{figure}[!htb]
+	\centering
+	\begin{subfigure}{0.32\textwidth}
+		\includegraphics[width=\linewidth]{Images/Benefit of Cascaded Refinement/IoU by Number of Cascades, 16 Primitives per Cascade.png}
+		\caption{16 primitives per cascade.}
+	\end{subfigure}
+	\hfill
+	\begin{subfigure}{0.32\textwidth}
+		\includegraphics[width=\linewidth]{Images/Benefit of Cascaded Refinement/IoU by Number of Cascades, 8 Primitives per Cascade.png}
+		\caption{8 primitives per cascade.}
+	\end{subfigure}
+	\hfill
+	\begin{subfigure}{0.32\textwidth}
+		\includegraphics[width=\linewidth]{Images/Benefit of Cascaded Refinement/IoU by Number of Cascades, 4 Primitives per Cascade.png}
+		\caption{4 primitives per cascade.}
+	\end{subfigure}
+	\caption{}
+	\label{fig:num_cascades_comparison}
+\end{figure}
+
+\begin{table}[!htb]
+	\centering
+	\singlespace
+	\footnotesize
+	\setlength{\tabcolsep}{3pt}
+	\setcellgapes{4pt}
+	\makegapedcells
+	\renewcommand{\bfdefault}{b}
+	\begin{tabular}{|r|l|r|r|r|r|r|r|}
+		\hline
+		\multicolumn{1}{|c|}{\multirowcell{2}{Prims per\\Cascade}} & \multicolumn{1}{c|}{\multirowcell{2}{Models}} & \multicolumn{6}{c|}{IoU by Number of Cascades} \\
+		\cline{3-8}
+		                    &                 & \makecell{1}    & \makecell{2}    & \makecell{3}    & \makecell{4}    & \makecell{5}    & \makecell{6} \\
+		\Xhline{1pt}
+		\multirow{2}{*}{16} & Separate models & 0.6201          & 0.6637          & 0.6689          & 0.6741          & 0.6903          & 0.6886 \\
+		                    & One model       & \textbf{0.6368} & \textbf{0.6829} & \textbf{0.6901} & \textbf{0.6873} & \textbf{0.6916} & 0.6886 \\
+		\hline
+		\multirow{2}{*}{8}  & Separate models & 0.5785          & 0.6032          & 0.6190          & 0.6409          & 0.6376          & 0.6427 \\
+		                    & One model       & \textbf{0.5897} & \textbf{0.6277} & \textbf{0.6391} & \textbf{0.6439} & \textbf{0.6412} & 0.6427 \\
+		\hline
+		\multirow{2}{*}{4}  & Separate models & \textbf{0.5238} & \textbf{0.5659} & \textbf{0.5651} & 0.5553          & 0.5603          & 0.5647 \\
+		                    & One model       & 0.5083          & 0.5490          & 0.5620          & \textbf{0.5656} & \textbf{0.5643} & 0.5647 \\
+		\hline
+	\end{tabular}
+	\caption{}
+	\label{tab:num_cascades_comparison}
+\end{table}
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=5in]{Images/Benefit of Cascaded Refinement/Extrapolated Cascades.png}
+	\caption{}
+	\label{fig:extrapolated_cascades_comparison}
+\end{figure}
+
+\begin{table}[!htb]
+	\centering
+	\singlespace
+	\footnotesize
+	\setlength{\tabcolsep}{3pt}
+	\setcellgapes{4pt}
+	\makegapedcells
+	\renewcommand{\bfdefault}{b}
+	\begin{tabular}{|r|r|r|r|r|r|r|}
+		\hline
+		\multicolumn{1}{|c|}{\multirowcell{2}{Cascades\\Trained}} & \multicolumn{6}{c|}{IoU by Number of Cascades Run} \\
+		\cline{2-7}
+		  & \makecell{1}    & \makecell{2}    & \makecell{3}    & \makecell{4}    & \makecell{5}    & \makecell{6} \\
+		\Xhline{1pt}
+		1 & 0.6188          & 0.5587          & 0.5570          & 0.5566          & 0.5563          & 0.5562          \\
+		\hline
+		2 & 0.6317          & 0.6634          & 0.6635          & 0.6635          & 0.6635          & 0.6636          \\
+		\hline
+		3 & 0.6319          & 0.6645          & 0.6667          & 0.6668          & 0.6668          & 0.6669          \\
+		\hline
+		4 & 0.6320          & 0.6718          & 0.6743          & 0.6750          & 0.6751          & 0.6751          \\
+		\hline
+		5 & 0.6344          & 0.6803          & 0.6865          & 0.6874          & 0.6877          & 0.6878          \\
+		\hline
+		6 & \textbf{0.6363} & \textbf{0.6808} & \textbf{0.6871} & \textbf{0.6878} & \textbf{0.6882} & \textbf{0.6883} \\
+		\hline
+	\end{tabular}
+	\caption{}
+	\label{tab:extrapolated_cascades_comparison}
+\end{table}
+
 
 \section{ShapeNet~Benchmark}
 \label{sec:shapenet_experiment}
