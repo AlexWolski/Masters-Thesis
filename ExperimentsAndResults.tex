@@ -313,8 +313,6 @@ The same network configuration was used as the \nameref{sec:prims_per_cascade_ex
 Figure~\ref{fig:num_cascades_comparison} shows a plot of the performance comparisons and Table~\ref{tab:num_cascades_comparison} provides the numeric values. Each data point represents the mean IoU metric of a model running inference for the specified number of cascades. These results provide several key insights. First, we see a positive correlation between the number of cascades trained and reconstruction accuracy, with performance plateauing between 3-5 cascades. Second, we see that training on more cascades improves the performance at each earlier cascade. For the models with 8 and 16 output primitives per cascade, the models trained on all 6 cascades performed better than the models trained on 1, 2, or 3 cascades. The gap narrows for cascades 4 and 5, and the results are identical on cascade 6 since they are the same model. We don't see this pattern in the models trained with 4 output primitives since the smaller output size makes early training noisier. Lastly, we see that increasing the primitives predicted per cascade improves performance. As an example, the model trained on 4 primitives per cascades for 4 cascades produced an IoU metric of \textbf{0.5656} with 16 total predicted primitives. The model trained on half as many cascades but double the number of output primitives performs significantly better with an IoU metric of \textbf{0.6277}. And the model trained to predict 16 primitives in one cascade performs better again with an IoU metric of \textbf{0.6368}. We attribute this result to a reduction of greedy fitting behavior as the number of primitives per cascade is increased.
 
 
-
-
 \begin{figure}[!htb]
 	\centering
 	\includegraphics[width=\textwidth]{Images/Benefit of Cascaded Refinement/IoU by Number of Cascades.png}
@@ -337,13 +335,13 @@ Figure~\ref{fig:num_cascades_comparison} shows a plot of the performance compari
 		                    &                 & \makecell{1}    & \makecell{2}    & \makecell{3}    & \makecell{4}    & \makecell{5}    & \makecell{6} \\
 		\Xhline{1pt}
 		\multirow{2}{*}{4}  & Separate models & \textbf{0.5238} & \textbf{0.5659} & \textbf{0.5651} & 0.5553          & 0.5603          & 0.5647 \\
-		                    & One model       & 0.5083          & 0.5490          & 0.5620          & \textbf{0.5656} & \textbf{0.5643} & 0.5647 \\
+		                    & Single model    & 0.5083          & 0.5490          & 0.5620          & \textbf{0.5656} & \textbf{0.5643} & 0.5647 \\
 		\hline
 		\multirow{2}{*}{8}  & Separate models & 0.5785          & 0.6032          & 0.6190          & 0.6409          & 0.6376          & 0.6427 \\
-		                    & One model       & \textbf{0.5897} & \textbf{0.6277} & \textbf{0.6391} & \textbf{0.6439} & \textbf{0.6412} & 0.6427 \\
+		                    & Single model    & \textbf{0.5897} & \textbf{0.6277} & \textbf{0.6391} & \textbf{0.6439} & \textbf{0.6412} & 0.6427 \\
 		\hline
 		\multirow{2}{*}{16} & Separate models & 0.6201          & 0.6637          & 0.6689          & 0.6741          & 0.6903          & 0.6886 \\
-		                    & One model       & \textbf{0.6368} & \textbf{0.6829} & \textbf{0.6901} & \textbf{0.6873} & \textbf{0.6916} & 0.6886 \\
+		                    & Single model    & \textbf{0.6368} & \textbf{0.6829} & \textbf{0.6901} & \textbf{0.6873} & \textbf{0.6916} & 0.6886 \\
 		\hline
 	\end{tabular}
 	\caption{}
@@ -352,7 +350,7 @@ Figure~\ref{fig:num_cascades_comparison} shows a plot of the performance compari
 
 \begin{figure}[!htb]
 	\centering
-	\includegraphics[width=5in]{Images/Benefit of Cascaded Refinement/Extrapolated Cascades.png}
+	\includegraphics[width=0.8\textwidth]{Images/Benefit of Cascaded Refinement/Extrapolated Cascades.png}
 	\caption{}
 	\label{fig:extrapolated_cascades_comparison}
 \end{figure}

@@ -10,12 +10,12 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_NAME = "Extrapolated Cascades.png"
 
 RESULTS = [
-    (1, "Model trained with 1 cascade", 0.6188, 0.5587, 0.5570, 0.5566, 0.5563, 0.5562),
-    (2, "Model trained with 2 cascades", 0.6317, 0.6634, 0.6635, 0.6635, 0.6635, 0.6636),
-    (3, "Model trained with 3 cascades", 0.6319, 0.6645, 0.6667, 0.6668, 0.6668, 0.6669),
-    (4, "Model trained with 4 cascades", 0.6320, 0.6718, 0.6743, 0.6750, 0.6751, 0.6751),
-    (5, "Model trained with 5 cascades", 0.6344, 0.6803, 0.6865, 0.6874, 0.6877, 0.6878),
-    (6, "Model trained with 6 cascades", 0.6363, 0.6808, 0.6871, 0.6878, 0.6882, 0.6883),
+    (1, "Trained on 1 Cascade", 0.6188, 0.5587, 0.5570, 0.5566, 0.5563, 0.5562),
+    (2, "Trained on 2 Cascades", 0.6317, 0.6634, 0.6635, 0.6635, 0.6635, 0.6636),
+    (3, "Trained on 3 Cascades", 0.6319, 0.6645, 0.6667, 0.6668, 0.6668, 0.6669),
+    (4, "Trained on 4 Cascades", 0.6320, 0.6718, 0.6743, 0.6750, 0.6751, 0.6751),
+    (5, "Trained on 5 Cascades", 0.6344, 0.6803, 0.6865, 0.6874, 0.6877, 0.6878),
+    (6, "Trained on 6 Cascades", 0.6363, 0.6808, 0.6871, 0.6878, 0.6882, 0.6883),
 ]
 
 MODEL_COLORS = ["#6a4c93", "#1982c4", "#8ac926", "#ffca3a", "#ff924c", "#ff595e"]
@@ -40,9 +40,9 @@ AXIS_LINE_WIDTH = 0.6
 X_MARGIN = 0.3
 TICK_FONT_SIZE = 6
 AXIS_FONT_SIZE = 6.5
-LEGEND_FONT_SIZE = 6
+LEGEND_FONT_SIZE = 7.5
 LEGEND_COLUMNS = 3
-LEGEND_HEIGHT_FRACTION = 0.105
+LEGEND_HEIGHT_FRACTION = 0.13
 LEGEND_HANDLE_LENGTH = 2.4
 LEGEND_COLUMN_SPACING = 1.4
 LAYOUT_PAD = 0.2

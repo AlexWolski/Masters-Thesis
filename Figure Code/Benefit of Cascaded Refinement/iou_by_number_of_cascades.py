@@ -20,7 +20,7 @@ SEPARATE_LABEL = "Separate models trained on each number of cascades"
 SEPARATE_COLOR = "#eb6834"
 SEPARATE_MARKER = "o"
 
-ONE_MODEL_LABEL = "One model trained on 6 cascades"
+ONE_MODEL_LABEL = "Single model trained on 6 cascades"
 ONE_MODEL_COLOR = "#2a78d6"
 ONE_MODEL_MARKER = "X"
 
