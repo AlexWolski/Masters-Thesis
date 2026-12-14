@@ -308,15 +308,15 @@ Another point of interest is the total network size. All separate parameter mode
 
 The previous section demonstrates that training CSG-CRN on more than one cascade improves performance. This section further explores the mechanism that allows cascaded refinement to achieve better results. We conduct experiments to test how many cascades can be added before performance plateaus and to determine if the performance gains originate from the nature of our cascaded architecture or an increase in input data variety.
 
-The same network configuration was used as the \nameref{sec:prims_per_cascade_experiment} experiment. We trained models with 4, 8, and 16 output primitives per cascade. For each output primitive size, a separate model was trained for each number of cascades between 1 and 6 for a total of 18 trained models.
+The same network configuration was used as the \nameref{sec:prims_per_cascade_experiment} experiment. We trained models with~4,~8, and~16 output primitives per cascade. For each output primitive size, a separate model was trained for each number of cascades between~1 and~6 for a total of~18 trained models.
 
-Figure~\ref{fig:num_cascades_comparison} shows a plot of the performance comparisons and Table~\ref{tab:num_cascades_comparison} provides the numeric values. Each data point represents the mean IoU metric of a model running inference for the specified number of cascades. These results provide several key insights. First, we see a positive correlation between the number of cascades trained and reconstruction accuracy, with performance plateauing between 3-5 cascades. Second, we see that training on more cascades improves the performance at each earlier cascade. For the models with 8 and 16 output primitives per cascade, the models trained on all 6 cascades performed better than the models trained on 1, 2, or 3 cascades. The gap narrows for cascades 4 and 5, and the results are identical on cascade 6 since they are the same model. We don't see this pattern in the models trained with 4 output primitives since the smaller output size makes early training noisier. Lastly, we see that increasing the primitives predicted per cascade improves performance. As an example, the model trained on 4 primitives per cascades for 4 cascades produced an IoU metric of \textbf{0.5656} with 16 total predicted primitives. The model trained on half as many cascades but double the number of output primitives performs significantly better with an IoU metric of \textbf{0.6277}. And the model trained to predict 16 primitives in one cascade performs better again with an IoU metric of \textbf{0.6368}. We attribute this result to a reduction of greedy fitting behavior as the number of primitives per cascade is increased.
+Figure~\ref{fig:num_cascades_comparison} shows a plot of the performance comparisons and Table~\ref{tab:num_cascades_comparison} provides the numeric values. Each data point represents the mean IoU metric of a model running inference for the specified number of cascades. These results provide several key insights. First, we see a positive correlation between the number of cascades trained and reconstruction accuracy, with performance plateauing between~3-5 cascades. Second, we see that training on more cascades improves the performance at each earlier cascade. For the models with~8 and~16 output primitives per cascade, the models trained on all~6 cascades performed better than the models trained on~1,~2, or~3 cascades. The gap narrows for cascades~4 and~5, and the results are identical on cascade~6 since they are the same model. We do not see this pattern in the models trained with~4 output primitives since the smaller output size makes early training noisier. Lastly, we see that increasing the primitives predicted per cascade improves performance. As an example, the model trained on~4 primitives per cascade for~4 cascades produces an IoU metric of~0.5553 with~16 total predicted primitives. The model trained on half as many cascades but double the number of output primitives performs significantly better with an IoU metric of~0.6032. And the model trained to predict~16 primitives in one cascade performs better again with an IoU metric of~0.6201. We attribute this result to a reduction of greedy fitting behavior as the number of primitives per cascade is increased.
 
 
 \begin{figure}[!htb]
 	\centering
 	\includegraphics[width=\textwidth]{Images/Benefit of Cascaded Refinement/IoU by Number of Cascades.png}
-	\caption{Performance comparison of models trained and tested on a given number of cascades (orange line) against a model trained on 6 cascade and tested on a given number of cascades (blue line). The same model is used for both lines on cascade 6. Results are shown for models trained with 4, 8, and 16 output primitives.}
+	\caption{Performance comparison of models trained and tested on a given number of cascades (orange line) against a model trained on~6 cascades and tested on a given number of cascades (blue line). The same model is used for both lines on cascade~6. Results are shown for models trained with~4,~8, and~16 output primitives.}
 	\label{fig:num_cascades_comparison}
 \end{figure}
 
@@ -344,14 +344,14 @@ Figure~\ref{fig:num_cascades_comparison} shows a plot of the performance compari
 		                    & Single model    & \textbf{0.6368} & \textbf{0.6829} & \textbf{0.6901} & \textbf{0.6873} & \textbf{0.6916} & 0.6886 \\
 		\hline
 	\end{tabular}
-	\caption{Performance comparison of models trained with different numbers of output primitives and cascades. Each row represents the number of output primitives with sub-rows for the models trained on a specific number of cascades or all 6 cascades. Each column represents the IoU metric for a given number of inference cascades.}
+	\caption{Performance comparison of models trained with different numbers of output primitives and cascades. Each row represents the number of output primitives with sub-rows for the models trained on a specific number of cascades or all~6 cascades. Each column represents the IoU metric for a given number of inference cascades.}
 	\label{tab:num_cascades_comparison}
 \end{table}
 
 \begin{figure}[!htb]
 	\centering
 	\includegraphics[width=0.8\textwidth]{Images/Benefit of Cascaded Refinement/Extrapolated Cascades.png}
-	\caption{Performance comparison of models trained on between 1-6 cascades and tested on 1-6 cascades. Solid points represent a model tested on a number of cascades it has been trained on and hollow points represent a model extrapolating to a number of cascades it has not been trained on. Primitive blending is disabled.}
+	\caption{Performance comparison of models trained on between~1-6 cascades and tested on~1-6 cascades. Solid points represent a model tested on a number of cascades it has been trained on and hollow points represent a model extrapolating to a number of cascades it has not been trained on. Primitive blending is disabled.}
 	\label{fig:extrapolated_cascades_comparison}
 \end{figure}
 
@@ -382,7 +382,7 @@ Figure~\ref{fig:num_cascades_comparison} shows a plot of the performance compari
 		6 & \textbf{0.6363} & \textbf{0.6808} & \textbf{0.6871} & \textbf{0.6878} & \textbf{0.6882} & \textbf{0.6883} \\
 		\hline
 	\end{tabular}
-	\caption{Performance comparison of models trained on between 1-6 cascades and tested on 1-6 cascades. Primitive blending is disabled.}
+	\caption{Performance comparison of models trained on between~1-6 cascades and tested on~1-6 cascades. Primitive blending is disabled.}
 	\label{tab:extrapolated_cascades_comparison}
 \end{table}
 
