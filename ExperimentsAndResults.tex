@@ -316,7 +316,7 @@ Figure~\ref{fig:num_cascades_comparison} shows a plot of the performance compari
 \begin{figure}[!htb]
 	\centering
 	\includegraphics[width=\textwidth]{Images/Benefit of Cascaded Refinement/IoU by Number of Cascades.png}
-	\caption{}
+	\caption{Performance comparison of models trained and tested on a given number of cascades (orange line) against a model trained on 6 cascade and tested on a given number of cascades (blue line). The same model is used for both lines on cascade 6. Results are shown for models trained with 4, 8, and 16 output primitives.}
 	\label{fig:num_cascades_comparison}
 \end{figure}
 
@@ -344,14 +344,14 @@ Figure~\ref{fig:num_cascades_comparison} shows a plot of the performance compari
 		                    & Single model    & \textbf{0.6368} & \textbf{0.6829} & \textbf{0.6901} & \textbf{0.6873} & \textbf{0.6916} & 0.6886 \\
 		\hline
 	\end{tabular}
-	\caption{}
+	\caption{Performance comparison of models trained with different numbers of output primitives and cascades. Each row represents the number of output primitives with sub-rows for the models trained on a specific number of cascades or all 6 cascades. Each column represents the IoU metric for a given number of inference cascades.}
 	\label{tab:num_cascades_comparison}
 \end{table}
 
 \begin{figure}[!htb]
 	\centering
 	\includegraphics[width=0.8\textwidth]{Images/Benefit of Cascaded Refinement/Extrapolated Cascades.png}
-	\caption{}
+	\caption{Performance comparison of models trained on between 1-6 cascades and tested on 1-6 cascades. Solid points represent a model tested on a number of cascades it has been trained on and hollow points represent a model extrapolating to a number of cascades it has not been trained on. Primitive blending is disabled.}
 	\label{fig:extrapolated_cascades_comparison}
 \end{figure}
 
@@ -382,7 +382,7 @@ Figure~\ref{fig:num_cascades_comparison} shows a plot of the performance compari
 		6 & \textbf{0.6363} & \textbf{0.6808} & \textbf{0.6871} & \textbf{0.6878} & \textbf{0.6882} & \textbf{0.6883} \\
 		\hline
 	\end{tabular}
-	\caption{}
+	\caption{Performance comparison of models trained on between 1-6 cascades and tested on 1-6 cascades. Primitive blending is disabled.}
 	\label{tab:extrapolated_cascades_comparison}
 \end{table}
 
