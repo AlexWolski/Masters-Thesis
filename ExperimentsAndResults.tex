@@ -352,7 +352,7 @@ Using the same trained models, we perform a second experiment to determine if ou
 
 \begin{figure}[!htb]
 	\centering
-	\includegraphics[width=0.8\textwidth]{Images/Benefit of Cascaded Refinement/Extrapolated Cascades.png}
+	\includegraphics[width=0.7\textwidth]{Images/Benefit of Cascaded Refinement/Extrapolated Cascades.png}
 	\caption{Performance comparison of models trained on between~1-6 cascades and tested on~1-6 cascades, all with 16 primitives per cascade. Solid points represent a model tested on a number of cascades it has been trained on and hollow points represent a model extrapolating to a number of cascades it has not been trained on. Primitive blending is disabled.}
 	\label{fig:extrapolated_cascades_comparison}
 \end{figure}
@@ -365,26 +365,27 @@ Using the same trained models, we perform a second experiment to determine if ou
 	\setcellgapes{4pt}
 	\makegapedcells
 	\renewcommand{\bfdefault}{b}
+	\newcommand{\extrapolated}[1]{\smash{\textit{#1}}\vphantom{0}}
 	\begin{tabular}{|r|r|r|r|r|r|r|}
 		\hline
 		\multicolumn{1}{|c|}{\multirowcell{2}{Cascades\\Trained}} & \multicolumn{6}{c|}{IoU by Number of Cascades} \\
 		\cline{2-7}
-		  & \makecell{1}    & \makecell{2}    & \makecell{3}    & \makecell{4}    & \makecell{5}    & \makecell{6} \\
+		  & \makecell{1}          & \makecell{2}          & \makecell{3}          & \makecell{4}          & \makecell{5}          & \makecell{6} \\
 		\Xhline{1pt}
-		1 & 0.5986          & 0.5419          & 0.5404          & 0.5399          & 0.5398          & 0.5396          \\
+		1 & 0.5986                & \extrapolated{0.5419} & \extrapolated{0.5404} & \extrapolated{0.5399} & \extrapolated{0.5398} & \extrapolated{0.5396} \\
 		\hline
-		2 & 0.6091          & 0.6446          & 0.6450          & 0.6451          & 0.6452          & 0.6452          \\
+		2 & 0.6091                & 0.6446                & \extrapolated{0.6450} & \extrapolated{0.6451} & \extrapolated{0.6452} & \extrapolated{0.6452} \\
 		\hline
-		3 & 0.6100          & 0.6479          & 0.6487          & 0.6490          & 0.6491          & 0.6491          \\
+		3 & 0.6100                & 0.6479                & 0.6487                & \extrapolated{0.6490} & \extrapolated{0.6491} & \extrapolated{0.6491} \\
 		\hline
-		4 & 0.6116          & 0.6583          & 0.6604          & 0.6606          & 0.6608          & 0.6609          \\
+		4 & 0.6116                & 0.6583                & 0.6604                & 0.6606                & \extrapolated{0.6608} & \extrapolated{0.6609} \\
 		\hline
-		5 & 0.6163          & 0.6671          & 0.6741          & 0.6747          & 0.6749          & 0.6750          \\
+		5 & 0.6163                & 0.6671                & 0.6741                & 0.6747                & 0.6749                & \extrapolated{0.6750} \\
 		\hline
-		6 & \textbf{0.6175} & \textbf{0.6679} & \textbf{0.6745} & \textbf{0.6754} & \textbf{0.6755} & \textbf{0.6755} \\
+		6 & 0.6175                & 0.6679                & 0.6745                & 0.6754                & 0.6755                & 0.6755                \\
 		\hline
 	\end{tabular}
-	\caption{Performance comparison of models trained on between~1-6 cascades and tested on~1-6 cascades. Primitive blending is disabled.}
+	\caption{Performance comparison of models trained on between~1-6 cascades and tested on~1-6 cascades. Primitive blending is disabled. Results from models being tested on cascades not trained on are italicized.}
 	\label{tab:extrapolated_cascades_comparison}
 \end{table}
 
