@@ -647,6 +647,97 @@ The results in Table~\ref{tab:prims_per_cascade_comparison} show that the shared
 \end{table}
 
 
+\subsection{Benefit~of~Cascaded~Refinement}
+\label{sec:benefit_of_cascaded_refinement}
+
+The previous section demonstrates that training CSG-CRN on more than one cascade improves performance. This section further explores the mechanism that allows cascaded refinement to achieve better results. We conduct experiments to test how many cascades can be added before performance plateaus and to determine if the performance gains originate from the nature of our cascaded architecture or an increase in input data variety.
+
+The same network configuration is used as in the \nameref{sec:prims_per_cascade_experiment} experiment. We train models with~4,~8, and~16 output primitives per cascade. For each output primitive size, a separate model is trained for each number of cascades between~1 and~6 for a total of~18 trained models.
+
+Figure~\ref{fig:num_cascades_comparison} shows a plot of the performance comparisons and Table~\ref{tab:num_cascades_comparison} provides the numeric values. Each data point represents the mean IoU metric of a model running inference for the specified number of cascades. These results provide several key insights. First, we see a positive correlation between the number of cascades trained and reconstruction accuracy, with performance plateauing between~3 and~5 cascades. Second, we see that training on more cascades improves the performance at each earlier cascade. For the models with~8 and~16 output primitives per cascade, the models trained on all~6 cascades perform better than the models trained on~1,~2, or~3 cascades. The gap narrows for cascades~4 and~5, and the results are identical on cascade~6 since they are the same model. We do not see this pattern in the models trained with~4 output primitives since the smaller output size makes results on early cascades noisy. Lastly, we see that increasing the primitives predicted per cascade improves performance. The model trained with~4 primitives per cascade on~4 cascades produces an IoU metric of~0.5553 with~16 total predicted primitives. The model trained on half as many cascades but double the number of output primitives performs significantly better with an IoU metric of~0.6032. And the model trained to predict~16 primitives in one cascade performs better again with an IoU metric of~0.6201. We attribute this result to a reduction of greedy fitting behavior as the number of primitives per cascade is increased.
+
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=\textwidth]{Images/Benefit of Cascaded Refinement/IoU by Number of Cascades.png}
+	\caption{Performance comparison of models trained and tested on a given number of cascades against a model trained on~6 cascades and tested on the same number of cascades. Results are shown for models trained with~4,~8, and~16 output primitives.}
+	\label{fig:num_cascades_comparison}
+\end{figure}
+
+\begin{table}[!htb]
+	\centering
+%	\singlespace
+	\caption{Performance comparison of models trained with different numbers of output primitives and cascades. Each row represents the number of output primitives with sub-rows for the models trained on a specific number of cascades or all~6 cascades.}
+	\label{tab:num_cascades_comparison}
+%	\footnotesize
+	\setlength{\tabcolsep}{3pt}
+	\setcellgapes{4pt}
+	\makegapedcells
+	\renewcommand{\bfdefault}{b}
+	\begin{adjustbox}{scale=0.85}
+	\begin{tabular}{|r|l|r|r|r|r|r|r|}
+		\hline
+		\multicolumn{1}{|c|}{\multirowcell{2}{Primitives\\per Cascade}} & \multicolumn{1}{c|}{\multirowcell{2}{Model}} & \multicolumn{6}{c|}{IoU by Number of Cascades} \\
+		\cline{3-8}
+		                    &                 & \makecell{1}    & \makecell{2}    & \makecell{3}    & \makecell{4}    & \makecell{5}    & \makecell{6} \\
+		\Xhline{1pt}
+		\multirow{2}{*}{4}  & Separate models & \textbf{0.5238} & \textbf{0.5659} & \textbf{0.5651} & 0.5553          & 0.5603          & 0.5647 \\
+		                    & Single model    & 0.5083          & 0.5490          & 0.5620          & \textbf{0.5656} & \textbf{0.5643} & 0.5647 \\
+		\hline
+		\multirow{2}{*}{8}  & Separate models & 0.5785          & 0.6032          & 0.6190          & 0.6409          & 0.6376          & 0.6427 \\
+		                    & Single model    & \textbf{0.5897} & \textbf{0.6277} & \textbf{0.6391} & \textbf{0.6439} & \textbf{0.6412} & 0.6427 \\
+		\hline
+		\multirow{2}{*}{16} & Separate models & 0.6201          & 0.6637          & 0.6689          & 0.6741          & 0.6903          & 0.6886 \\
+		                    & Single model    & \textbf{0.6368} & \textbf{0.6829} & \textbf{0.6901} & \textbf{0.6873} & \textbf{0.6916} & 0.6886 \\
+		\hline
+	\end{tabular}
+	\end{adjustbox}
+\end{table}
+
+Using the same trained models, we perform a second experiment to determine if our architecture can continue refining a reconstruction with additional cascades it was not trained on. The~6 models trained with~16 primitives per cascade are tested again with~1 to~6 cascades each for a total of~36 data points. The model has been trained on the number of cascades being tested for~21 of the data points, and the model is extrapolating to a number of cascades it has not been trained on for the other~15. Primitive blending is disabled for this experiment to avoid a quirk in the algorithm where blending multiple primitives in the same location creates an expanded shape. Figure~\ref{fig:extrapolated_cascades_comparison} shows a plot of each model's performance and Table~\ref{tab:extrapolated_cascades_comparison} provides the IoU metrics. The model trained on~1 cascade is the only model to decrease in performance as it extrapolates to more cascades because it was never trained on a refinement iteration. All the other models show improvement for each additional cascade they were trained on, but show no improvement for additional cascades they were not trained on. These results demonstrate that the performance gain comes from additional training rather than a generalizable refinement loop.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=0.7\textwidth]{Images/Benefit of Cascaded Refinement/Extrapolated Cascades.png}
+	\caption{Performance comparison of models trained on between~1 and~6 cascades and tested on~1 to~6 cascades, all with~16 primitives per cascade. Solid points represent a model tested on a number of cascades it has been trained on and hollow points represent a model extrapolating to a number of cascades it has not been trained on. Primitive blending is disabled.}
+	\label{fig:extrapolated_cascades_comparison}
+\end{figure}
+
+\begin{table}[!htb]
+	\centering
+%	\singlespace
+	\caption{Performance comparison of models trained on between~1 and~6 cascades and tested on~1 to~6 cascades. Primitive blending is disabled. Results from models being tested on cascades not trained on are italicized.}
+	\label{tab:extrapolated_cascades_comparison}
+%	\footnotesize
+	\setlength{\tabcolsep}{3pt}
+	\setcellgapes{4pt}
+	\makegapedcells
+	\renewcommand{\bfdefault}{b}
+	\newcommand{\extrapolated}[1]{\smash{\textit{#1}}\vphantom{0}}
+	\begin{adjustbox}{scale=0.85}
+	\begin{tabular}{|r|r|r|r|r|r|r|}
+		\hline
+		\multicolumn{1}{|c|}{\multirowcell{2}{Cascades\\Trained}} & \multicolumn{6}{c|}{IoU by Number of Cascades} \\
+		\cline{2-7}
+		  & \makecell{1}          & \makecell{2}          & \makecell{3}          & \makecell{4}          & \makecell{5}          & \makecell{6} \\
+		\Xhline{1pt}
+		1 & 0.5986                & \extrapolated{0.5419} & \extrapolated{0.5404} & \extrapolated{0.5399} & \extrapolated{0.5398} & \extrapolated{0.5396} \\
+		\hline
+		2 & 0.6091                & 0.6446                & \extrapolated{0.6450} & \extrapolated{0.6451} & \extrapolated{0.6452} & \extrapolated{0.6452} \\
+		\hline
+		3 & 0.6100                & 0.6479                & 0.6487                & \extrapolated{0.6490} & \extrapolated{0.6491} & \extrapolated{0.6491} \\
+		\hline
+		4 & 0.6116                & 0.6583                & 0.6604                & 0.6606                & \extrapolated{0.6608} & \extrapolated{0.6609} \\
+		\hline
+		5 & 0.6163                & 0.6671                & 0.6741                & 0.6747                & 0.6749                & \extrapolated{0.6750} \\
+		\hline
+		6 & 0.6175                & 0.6679                & 0.6745                & 0.6754                & 0.6755                & 0.6755                \\
+		\hline
+	\end{tabular}
+	\end{adjustbox}
+\end{table}
+
+
 \subsection{ShapeNet~Benchmark}
 \label{sec:shapenet_experiment}
 
