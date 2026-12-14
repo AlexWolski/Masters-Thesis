@@ -53,9 +53,9 @@ REGRESSOR_HORIZONTAL_GAP = 3.0
 PRIM_DECODER_TO_HEAD_GAP = 2.25
 
 ENCODER_BACKDROP_CENTER_X = 0.0
-ENCODER_BACKDROP_CENTER_Y = -7.5
+ENCODER_BACKDROP_CENTER_Y = -6.75
 ENCODER_BACKDROP_WIDTH = 18
-ENCODER_BACKDROP_HEIGHT = 13.5
+ENCODER_BACKDROP_HEIGHT = 12.0
 ENCODER_BACKDROP_OPACITY = 0.2
 ENCODER_BACKDROP_CORNER_RADIUS = 8
 ENCODER_BACKDROP_COLOR = "rgb:red,2;white,8"
@@ -64,7 +64,7 @@ ENCODER_BACKDROP_OUTLINE_WIDTH = 0.4
 ENCODER_BACKDROP_OUTLINE_OPACITY = 0.6
 
 DECODER_BACKDROP_CENTER_X = 0.0
-DECODER_BACKDROP_CENTER_Y = -22.7
+DECODER_BACKDROP_CENTER_Y = -21.2
 DECODER_BACKDROP_WIDTH = 22
 DECODER_BACKDROP_HEIGHT = 9.3
 DECODER_BACKDROP_OPACITY = 0.2
@@ -243,35 +243,29 @@ encoder = [
     text_node("([xshift=10pt] stnft-east)", "Feature Transform Network"),
     to_arrow("conv1", "stnft"),
 
-    centered_box("conv2", r"\ConvColor", "stnft", 10, 2, 3, ENC_GAP),
+    centered_box("conv2", r"\ConvColor", "stnft", 10, 2, 6, ENC_GAP),
     text_node("([xshift=25pt, yshift=-2pt] conv2-nearsouthwest)", str(NUM_INPUT_POINTS), options="anchor=north east, font=\\small"),
-    text_node("([xshift=-4pt] conv2-west)", "64", options="anchor=east, font=\\small"),
+    text_node("([xshift=-10pt] conv2-west)", "128", options="anchor=east, font=\\small"),
     text_node("([xshift=10pt] conv2-east)", "conv2"),
     to_arrow("stnft", "conv2"),
 
-    centered_box("conv3", r"\ConvColor", "conv2", 10, 2, 6, ENC_GAP),
+    centered_box("conv3", r"\ConvColor", "conv2", 10, 2, 9, ENC_GAP),
     text_node("([xshift=25pt, yshift=-2pt] conv3-nearsouthwest)", str(NUM_INPUT_POINTS), options="anchor=north east, font=\\small"),
-    text_node("([xshift=-10pt] conv3-west)", "128", options="anchor=east, font=\\small"),
+    text_node("([xshift=-10pt] conv3-west)", "1024", options="anchor=east, font=\\small"),
     text_node("([xshift=10pt] conv3-east)", "conv3"),
     to_arrow("conv2", "conv3"),
 
-    centered_box("conv4", r"\ConvColor", "conv3", 10, 2, 9, ENC_GAP),
-    text_node("([xshift=25pt, yshift=-2pt] conv4-nearsouthwest)", str(NUM_INPUT_POINTS), options="anchor=north east, font=\\small"),
-    text_node("([xshift=-10pt] conv4-west)", "1024", options="anchor=east, font=\\small"),
-    text_node("([xshift=10pt] conv4-east)", "conv4"),
-    to_arrow("conv3", "conv4"),
-
-    # Center pool layer, directly below conv4.
-    centered_box("maxpool", r"\MaxPoolColor", "conv4", 10, 2, 10, ENC_GAP + POOL_PAD),
-    to_arrow("conv4", "maxpool"),
+    # Center pool layer, directly below conv3.
+    centered_box("maxpool", r"\MaxPoolColor", "conv3", 10, 2, 10, ENC_GAP + POOL_PAD),
+    to_arrow("conv3", "maxpool"),
 
     # Left and right pool layers, in-line horizontally with the center pool.
     to_box("maxpool_l", r"\MaxPoolColor", "(maxpool-anchor)", "(-{},0,0)".format(round(POOL_REGRESSOR_HORIZONTAL_GAP + half_w(10), 3), ), width=10, height=2, depth=10),
     to_box("maxpool_r", r"\MaxPoolColor", "(maxpool-anchor)", "({},0,0)".format(round(POOL_REGRESSOR_HORIZONTAL_GAP - half_w(10), 3), ), width=10, height=2, depth=10),
 
-    # conv4 fans out to all three pool layers via right-angle connectors.
-    to_arrow_angle("conv4", "maxpool_l", drop=(ENC_GAP + POOL_PAD) / 2.0),
-    to_arrow_angle("conv4", "maxpool_r", drop=(ENC_GAP + POOL_PAD) / 2.0),
+    # conv3 fans out to all three pool layers via right-angle connectors.
+    to_arrow_angle("conv3", "maxpool_l", drop=(ENC_GAP + POOL_PAD) / 2.0),
+    to_arrow_angle("conv3", "maxpool_r", drop=(ENC_GAP + POOL_PAD) / 2.0),
 
     # "Pool" label on the east face of each pool box, parallel to its side.
     sloped_east_label("maxpool_l", "Max"),
