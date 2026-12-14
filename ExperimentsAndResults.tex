@@ -348,10 +348,12 @@ Figure~\ref{fig:num_cascades_comparison} shows a plot of the performance compari
 	\label{tab:num_cascades_comparison}
 \end{table}
 
+Using the same trained models, we perform a second experiment to determine if our architecture can continue refining a reconstruction with additional cascades it was not trained with. The~6 models trained with~16 primitives per cascade were tested again with~1 to~6 cascades each for a total of 36 data points. The model will have been trained with the number of cascades being tested for half of the data points, and the model will be extrapolating to a number of cascades it has not been trained on for the other half. Primitive blending was disabled for this experiment to avoid a quirk in the algorithm where blending multiple primitives in the same location creates an expanded shape. Figure~\ref{fig:extrapolated_cascades_comparison} shows a plot of each model's performance and Table~\ref{tab:extrapolated_cascades_comparison} provides the IoU metrics. The model trained for 1 cascade is the only model to decrease in performance as it extrapolates to more cascades because it was never trained on a refinement iteration. All the other models show improvement for each additional cascade they were trained on, but not improvement for additional cascades they were not trained on. These results demonstrate that the performance gain comes from additional training rather than a generalizable refinement loop.
+
 \begin{figure}[!htb]
 	\centering
 	\includegraphics[width=0.8\textwidth]{Images/Benefit of Cascaded Refinement/Extrapolated Cascades.png}
-	\caption{Performance comparison of models trained on between~1-6 cascades and tested on~1-6 cascades. Solid points represent a model tested on a number of cascades it has been trained on and hollow points represent a model extrapolating to a number of cascades it has not been trained on. Primitive blending is disabled.}
+	\caption{Performance comparison of models trained on between~1-6 cascades and tested on~1-6 cascades, all with 16 primitives per cascade. Solid points represent a model tested on a number of cascades it has been trained on and hollow points represent a model extrapolating to a number of cascades it has not been trained on. Primitive blending is disabled.}
 	\label{fig:extrapolated_cascades_comparison}
 \end{figure}
 
