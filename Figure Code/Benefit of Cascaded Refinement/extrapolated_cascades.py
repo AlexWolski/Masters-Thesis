@@ -10,20 +10,20 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_NAME = "Extrapolated Cascades.png"
 
 RESULTS = [
-    (1, "Trained on 1 Cascade", 0.6188, 0.5587, 0.5570, 0.5566, 0.5563, 0.5562),
-    (2, "Trained on 2 Cascades", 0.6317, 0.6634, 0.6635, 0.6635, 0.6635, 0.6636),
-    (3, "Trained on 3 Cascades", 0.6319, 0.6645, 0.6667, 0.6668, 0.6668, 0.6669),
-    (4, "Trained on 4 Cascades", 0.6320, 0.6718, 0.6743, 0.6750, 0.6751, 0.6751),
-    (5, "Trained on 5 Cascades", 0.6344, 0.6803, 0.6865, 0.6874, 0.6877, 0.6878),
-    (6, "Trained on 6 Cascades", 0.6363, 0.6808, 0.6871, 0.6878, 0.6882, 0.6883),
+    (1, "Trained on 1 Cascade", 0.5986, 0.5419, 0.5404, 0.5399, 0.5398, 0.5396),
+    (2, "Trained on 2 Cascades", 0.6091, 0.6446, 0.6450, 0.6451, 0.6452, 0.6452),
+    (3, "Trained on 3 Cascades", 0.6100, 0.6479, 0.6487, 0.6490, 0.6491, 0.6491),
+    (4, "Trained on 4 Cascades", 0.6116, 0.6583, 0.6604, 0.6606, 0.6608, 0.6609),
+    (5, "Trained on 5 Cascades", 0.6163, 0.6671, 0.6741, 0.6747, 0.6749, 0.6750),
+    (6, "Trained on 6 Cascades", 0.6175, 0.6679, 0.6745, 0.6754, 0.6755, 0.6755),
 ]
 
 MODEL_COLORS = ["#6a4c93", "#1982c4", "#8ac926", "#ffca3a", "#ff924c", "#ff595e"]
 MODEL_MARKERS = ["o", "s", "^", "D", "v", "X"]
 
 MAX_CASCADES = 6
-IOU_MIN = 0.55
-IOU_MAX = 0.695
+IOU_MIN = 0.535
+IOU_MAX = 0.682
 
 FIG_WIDTH = 5.0
 FIG_HEIGHT = 3.2
