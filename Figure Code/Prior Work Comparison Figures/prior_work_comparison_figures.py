@@ -23,9 +23,27 @@ UNSEEN_RESULTS = [
     ("UCSG-Net", 5.101, 73.49, 0.2350),
 ]
 
+SEEN_PRUNED_RESULTS = [
+    ("CSG-CRN", 0.413, 25.06, 0.6885),
+    ("SuperDec", 3.620, 34.70, 0.5612),
+    ("CAPRI-Net", 2.689, 32.08, 0.6048),
+    ("BSP-Net", 0.586, 29.32, 0.6126),
+    ("UCSG-Net", 7.215, 38.51, 0.5430),
+]
+
+UNSEEN_PRUNED_RESULTS = [
+    ("CSG-CRN", 0.859, 34.30, 0.3923),
+    ("SuperDec", 20.445, 61.14, 0.3399),
+    ("CAPRI-Net", 24.950, 79.77, 0.2362),
+    ("BSP-Net", 2.171, 53.14, 0.2929),
+    ("UCSG-Net", 19.099, 67.07, 0.2221),
+]
+
 CHARTS = [
     (SEEN_RESULTS, "Prior Work Seen Comparison.png", (2.5, 0.5), (50, 10), (1.0, 0.2)),
     (UNSEEN_RESULTS, "Prior Work Unseen Comparison.png", (6, 1), (90, 15), (0.6, 0.1)),
+    (SEEN_PRUNED_RESULTS, "Prior Work Seen Comparison Pruned.png", (7.5, 1.5), (50, 10), (1.0, 0.2)),
+    (UNSEEN_PRUNED_RESULTS, "Prior Work Unseen Comparison Pruned.png", (30, 5), (90, 15), (0.6, 0.1)),
 ]
 
 CD_COLOR = "#e34948"

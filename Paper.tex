@@ -42,7 +42,7 @@ There are several benefits to using CSG models for deep 3D reconstruction. The l
 
 However, there are also several challenges in using CSG models. The first difficulty is that the implicit SDF shapes need to be discretized before being fed through a neural network or computing accuracy metrics. The extra step adds complexity and computational overhead. The second difficulty is that the lack of uniqueness in CSG models makes them unsuited for supervised learning. With CSG modeling, an L-shaped prism, for example, can be constructed by either taking the union of two small cuboids or subtracting a small cuboid from a large cuboid~\cite{Hughes2013}. While both constructions are equally optimal, only one can be used as the ground-truth label. Selecting only one of many possible constructions as the ground truth restricts the solution space and inhibits training. Lastly, the boolean operations used in CSG modeling have a tendency to create sharp seams at the intersection between primitives. There are methods for blending primitives to reduce seams, but this added feature comes at the cost of network complexity.
 
-Prior work~\cite{Kania2020,Ren2021} successfully implements CSG-based reconstruction algorithms using unsupervised learning. While succeeding in representing simple geometry, these works fail to incorporate primitive blending to address the poor reconstruction quality of smooth surfaces. Furthermore, these models generate a small number of primitives. The CSG-Stump architecture~\cite{Ren2021} supports a maximum output of~256 total primitives, of which a subset is selected for use in reconstruction. Our testing in Section~\ref{sec:prior_work_comparison} showed that although CSG-Stump would select on average of~207 primitives for a reconstruction, the majority did not contribute to reconstruction accuracy. On average, a subset of~7 primitives was enough to maintain a reconstruction accuracy of 99\%. This number is sufficient to represent simple 3D shapes, but fails to capture the details in more complex geometry. Although the architecture can be scaled up, the network complexity, memory requirements, and training time increase non-linearly with the output size~\cite{Ren2021}.
+Prior work~\cite{Kania2020,Ren2021} successfully implements CSG-based reconstruction algorithms using unsupervised learning. While succeeding in representing simple geometry, these works fail to incorporate primitive blending to address the poor reconstruction quality of smooth surfaces. Furthermore, these models generate a small number of primitives. The CSG-Stump architecture~\cite{Ren2021} supports a maximum output of~256 total primitives, of which a subset is selected for use in reconstruction. Our testing in Section~\ref{sec:prior_work_comparison} shows that CSG-Stump selects an average of~207 primitives on the ShapeNet dataset. However, with a pruning algorithm applied that removes unnecessary primitives, we found that only an average of~20 primitives contributed to the reconstruction loss. This number is sufficient to represent simple 3D shapes, but fails to capture the details in more complex geometry. Although the architecture can be scaled up, the network complexity, memory requirements, and training time increase non-linearly with the output size~\cite{Ren2021}.
 
 To address these shortcomings, we propose the Constructive Solid Geometry Cascaded Refinement Network (CSG-CRN), a novel architecture for iteratively generating CSG reconstructions. This is achieved using cascaded refinement, wherein a network recursively improves upon its own output to achieve high reconstruction quality with a small architecture. CSG-CRN is an autoencoder network that takes point clouds as input and predicts SDF primitives. The encoder network generates a feature vector for the difference between the target geometry and the current reconstruction. Then a Multi-Layer Perceptron (MLP) decoder network generates SDF primitives to refine the reconstruction. The output parameters include a blending factor to better represent smooth, organic surfaces. The reconstruction can be fed back into the CSG-CRN network for an arbitrary number of iterations to continue refining the reconstruction. We show that our cascaded refinement model achieves higher accuracy metrics than previous work in unsupervised, general, structured 3D reconstruction. To our knowledge, this is the first approach that applies cascaded refinement to the synthesis of CSG models.
 
@@ -126,7 +126,7 @@ CSG representations offer a compromise between the simplicity of primitives that
 
 UCSG-Net~\cite{Kania2020} expands upon the work of CSGNet with an improved architecture. UCSG-Net is a fully unsupervised model that is more flexible and accurate than CSGNet. Like CSGNet, UCSG-Net uses either a 2D or 3D convolutional network to encode images or occupancy maps respectively. Unlike CSGNet, the UCSG-Net decoder predicts the shape, scale, position, and rotation for each of a fixed number of SDF primitives. The model is trained on the reconstruction loss between the occupancy values of the predicted CSG model and the ground truth mesh. The continuous parameters of the UCSG-Net primitives allow for significantly finer control than the discretized parameters of the CSGNet primitives. Despite the improvements, UCSG-Net is still limited in reconstruction accuracy. The authors experimented with a maximum of~5 CSG layers in the paper, which is too few to represent intricate shapes~\cite{Ren2021}.
 
-Unlike CSGNet or UCSG-Net, CSG-Stump~\cite{Ren2021} is optimized to handle large CSG trees. The DGCNN~\cite{Wang2019b} convolutional encoder network is borrowed to extract features from a point cloud input. The features are then processed by a dual-headed decoder. The primitive head uses an MLP to predict the size, position, and rotation for an equal number of box, sphere, cylinder, and cone primitives. Then the connection head independently predicts which boolean operations to apply to which shapes.The CSG-Stump constructor takes both the predicted primitives and the three connection matrices to compute the occupancy value for a given query point. CSG-Stump offers a significant improvement in maximum primitives and reconstruction accuracy over UCSG-Net~\cite{Ren2021}.
+Unlike CSGNet or UCSG-Net, CSG-Stump~\cite{Ren2021} is optimized to handle large CSG trees. The DGCNN~\cite{Wang2019b} convolutional encoder network is borrowed to extract features from a point cloud input. The features are then processed by a dual-headed decoder. The primitive head uses an MLP to predict the size, position, and rotation for an equal number of box, sphere, cylinder, and cone primitives. Then the connection head independently predicts which boolean operations to apply to which shapes. The CSG-Stump constructor takes both the predicted primitives and the three connection matrices to compute the occupancy value for a given query point. CSG-Stump offers a significant improvement in maximum primitives and reconstruction accuracy over UCSG-Net~\cite{Ren2021}.
 
 
 \section{Background}
@@ -652,7 +652,7 @@ The results in Table~\ref{tab:prims_per_cascade_comparison} show that the shared
 
 The previous section demonstrates that training CSG-CRN on more than one cascade improves performance. This section further explores the mechanism that allows cascaded refinement to achieve better results. We conduct experiments to test how many cascades can be added before performance plateaus and to determine if the performance gains originate from the nature of our cascaded architecture or an increase in input data variety.
 
-The same network configuration is used as in the experiment in Section~\ref{sec:prims_per_cascade_experiment}. We train models with~4,~8, and~16 output primitives per cascade. For each output primitive size, a separate model is trained for each number of cascades between~1 and~6 for a total of~18 trained models.
+The same network configuration is used as in the experiment in Section~\ref{sec:prims_per_cascade_experiment}. We train models with~4,~8, and~16 output primitives per cascade. For each output primitive size, a separate model is trained for each number of cascades between~1 and~6 for a total of~18 trained models. Each model was trained with a batch size of 64, subtract operations limited to a fourth of the total operations, and shared parameter training mode.
 
 Figure~\ref{fig:num_cascades_comparison} shows a plot of the performance comparisons and Table~\ref{tab:num_cascades_comparison} provides the numeric values. Each data point represents the mean IoU metric of a model running inference for the specified number of cascades. These results provide several key insights. First, we see a positive correlation between the number of cascades trained and reconstruction accuracy, with performance plateauing between~3 and~5 cascades. Second, we see that training on more cascades improves the performance at each earlier cascade. For the models with~8 and~16 output primitives per cascade, the models trained on all~6 cascades perform better than the models trained on~1,~2, or~3 cascades. The gap narrows for cascades~4 and~5, and the results are identical on cascade~6 since they are the same model. We do not see this pattern in the models trained with~4 output primitives since the smaller output size makes results on early cascades noisy. Lastly, we see that increasing the primitives predicted per cascade improves performance. The model trained with~4 primitives per cascade on~4 cascades produces an IoU metric of~0.5553 with~16 total predicted primitives. The model trained on half as many cascades but double the number of output primitives performs significantly better with an IoU metric of~0.6032. And the model trained to predict~16 primitives in one cascade performs better again with an IoU metric of~0.6201. We attribute this result to a reduction of greedy fitting behavior as the number of primitives per cascade is increased.
 
@@ -966,7 +966,7 @@ The accuracy metrics in Table~\ref{tab:partial_recon_comparison} and the visual 
 
 We run performance tests to compare CSG-CRN to prior works in the same domain. We benchmark against the state-of-the-art models in unsupervised and generalized primitive prediction networks for 3D shape reconstruction. The selected works for comparison are SuperDec~\cite{Fedele2025}, the pretrained model of CAPRI-Net~\cite{Yu2022}, BSP-Net~\cite{Chen2020}, and UCSG-Net~\cite{Kania2020}. Although the authors only published per-category models, we also compare results against CSG-Stump~\cite{Ren2021}. Other strong works in primitive and CSG reconstruction have been published but were omitted from the study due to differences in problem scope. D\textsuperscript{2}CSG~\cite{Yu2023} is not generalizable and optimizes single shapes. PrimitiveAnything~\cite{Ye2025} requires a supervised dataset of primitive assemblies. And ANF-CSG~\cite{Liu2026} requires test-time optimization.
 
-The models are tested on a dataset of seen (ShapeNet) and unseen (ModelNet40) shape categories. CSG-CRN is retrained on the same~13 shape categories and test set as the related works. We trained with a batch size of~128 and rotation augmentation enabled. Dynamic minimum primitive size and pruning are applied to the output. For the ShapeNet dataset, performance is measured on the~785 test samples reserved by all five models. For the unseen dataset, we use the same~56 shape samples in the person, sink, and stairs categories as the experiment in Section~\ref{sec:unseen_class_experiment}.
+The models are tested on a dataset of seen (ShapeNet) and unseen (ModelNet40) shape categories. CSG-CRN is retrained on the same~13 shape categories and test set as the related works. We trained with a batch size of~128 and rotation augmentation enabled. Dynamic minimum primitive size is applied to the output. Results are presented with and without our pruning algorithm applied for all models. The loss method of each model is used to determine the necessity of a primitive. For the ShapeNet dataset, performance is measured on the~785 test samples reserved by all five models. For the unseen dataset, we use the same~56 shape samples in the person, sink, and stairs categories as the experiment in Section~\ref{sec:unseen_class_experiment}.
 
 The CD and EMD metrics presented in this section are not comparable to the earlier experiments since they were computed using different settings. To align with the testing methods of the previous work, the CD and EMD metrics in this section are computed with~4,096 samples, Marching Cubes resolution of~128, box bounds, mean reduction, and a final scaling of~1,000.
 
@@ -1021,14 +1021,14 @@ Tests were also run for unseen shape categories using the three ModelNet40 categ
 		\includegraphics[width=0.7586\linewidth]{Images/Prior Work ShapeNet Renders/Watercraft UCSG-Net.png}
 		\caption{\adjustbox{scale=0.90}{UCSG-Net}}
 	\end{subfigure}
-	\caption{Comparison of model output renders on seen ShapeNet categories.}
+	\caption{Comparison of model output renders on seen ShapeNet categories with pruning enabled.}
 	\label{fig:prior_work_seen_renders}
 \end{figure}
 
 \begin{table}[!htb]
 	\centering
 %	\singlespace
-	\caption{Performance comparison of models on the~13 seen ShapeNet categories.}
+	\caption{Performance comparison of models on the~13 seen ShapeNet categories. Accuracy metrics and average number of output primitives are listed with and without pruning applied.}
 	\label{tab:prior_work_seen_comparison}
 %	\footnotesize
 	\setlength{\tabcolsep}{3pt}
@@ -1036,19 +1036,21 @@ Tests were also run for unseen shape categories using the three ModelNet40 categ
 	\makegapedcells
 	\renewcommand{\bfdefault}{b}
 	\begin{adjustbox}{scale=0.85}
-	\begin{tabular}{|l|r|r|r|}
+	\begin{tabular}{|l!{\vrule width 1pt}r|r!{\vrule width 1pt}r|r!{\vrule width 1pt}r|r!{\vrule width 1pt}r|r!{\vrule width 1pt}}
 		\hline
-		\makecell{Model} & \makecell{CD} & \makecell{EMD} & \makecell{IoU} \\
+		\multicolumn{1}{|c!{\vrule width 1pt}}{\multirowcell{2}{Model}} & \multicolumn{2}{c!{\vrule width 1pt}}{CD} & \multicolumn{2}{c!{\vrule width 1pt}}{EMD} & \multicolumn{2}{c!{\vrule width 1pt}}{IoU} & \multicolumn{2}{c!{\vrule width 1pt}}{\#Prims} \\
+		\cline{2-9}
+		 & \makecell{Unpruned} & \makecell{Pruned} & \makecell{Unpruned} & \makecell{Pruned} & \makecell{Unpruned} & \makecell{Pruned} & \makecell{Unpruned} & \makecell{Pruned} \\
 		\Xhline{1pt}
-		CSG-CRN   & \textbf{0.413}  & \textbf{25.06}  & \textbf{0.6885} \\
+		CSG-CRN   & \textbf{0.432}  & \textbf{0.413}  & \textbf{25.68}  & \textbf{25.06}  & \textbf{0.6786} & \textbf{0.6885} & 48.0   & 25.0  \\
 		\hline
-		SuperDec  & 0.622           & 31.84           & 0.5561          \\
+		SuperDec  & 0.622           & 3.620           & 31.84           & 34.70           & 0.5561          & 0.5612          & 5.9    & 5.1   \\
 		\hline
-		CAPRI-Net & 0.724           & 31.40           & 0.5993          \\
+		CAPRI-Net & 0.724           & 2.689           & 31.40           & 32.08           & 0.5993          & 0.6048          & 64.0   & 20.5  \\
 		\hline
-		BSP-Net   & 0.761           & 32.77           & 0.5913          \\
+		BSP-Net   & 0.761           & 0.586           & 32.77           & 29.32           & 0.5913          & 0.6126          & 256.0  & 25.6  \\
 		\hline
-		UCSG-Net  & 2.177           & 46.55           & 0.5217          \\
+		UCSG-Net  & 2.177           & 7.215           & 46.55           & 38.51           & 0.5217          & 0.5430          & 64.0   & 10.3  \\
 		\hline
 	\end{tabular}
 	\end{adjustbox}
@@ -1057,23 +1059,25 @@ Tests were also run for unseen shape categories using the three ModelNet40 categ
 \begin{table}[!htb]
 	\centering
 %	\singlespace
-	\caption{Performance comparison of CSG-CRN versus CSG-Stump on~5 ShapeNet categories. Both methods are tested with single-category trained models.}
+	\caption{Performance comparison of CSG-CRN versus CSG-Stump on~5 ShapeNet categories. Both methods are tested with single-category trained models. Accuracy metrics and average number of output primitives are listed with and without pruning applied.}
 	\label{tab:prior_work_single_category_comparison}
 %	\footnotesize
 	\setlength{\tabcolsep}{2.7pt}
 	\setcellgapes{4pt}
 	\makegapedcells
 	\renewcommand{\bfdefault}{b}
-	\begin{adjustbox}{scale=0.785}
-	\begin{tabular}{|l|r|r|r|r|r|r|r|r|r|r|r|r|}
+	\begin{adjustbox}{scale=0.73}
+	\begin{tabular}{|l|l|r|r|r|r|r|r|r|r|r|r|r|r|r|}
 		\hline
-		\multicolumn{1}{|c|}{\multirowcell{2}{Model}} & \multicolumn{2}{c|}{Airplane} & \multicolumn{2}{c|}{Bench} & \multicolumn{2}{c|}{Car} & \multicolumn{2}{c|}{Chair} & \multicolumn{2}{c|}{Sofa} & \multicolumn{2}{c|}{All} \\
-		\cline{2-13}
-		& \makecell{CD} & \makecell{IoU} & \makecell{CD} & \makecell{IoU} & \makecell{CD} & \makecell{IoU} & \makecell{CD} & \makecell{IoU} & \makecell{CD} & \makecell{IoU} & \makecell{CD} & \makecell{IoU} \\
+		\multicolumn{1}{|c|}{\multirowcell{2}{Model}} & \multicolumn{1}{c|}{\multirowcell{2}{Pruning}} & \multicolumn{2}{c|}{Airplane} & \multicolumn{2}{c|}{Bench} & \multicolumn{2}{c|}{Car} & \multicolumn{2}{c|}{Chair} & \multicolumn{2}{c|}{Sofa} & \multicolumn{2}{c|}{All} & \multicolumn{1}{c|}{\multirowcell{2}{\#Prims}} \\
+		\cline{3-14}
+		& & \makecell{CD} & \makecell{IoU} & \makecell{CD} & \makecell{IoU} & \makecell{CD} & \makecell{IoU} & \makecell{CD} & \makecell{IoU} & \makecell{CD} & \makecell{IoU} & \makecell{CD} & \makecell{IoU} & \\
 		\Xhline{1pt}
-		CSG-CRN   & \textbf{0.163} & \textbf{0.6817} & \textbf{0.614} & \textbf{0.5149} & \textbf{0.515} & \textbf{0.6642} & \textbf{0.478} & \textbf{0.6660} & \textbf{0.514} & \textbf{0.7797} & \textbf{0.446} & \textbf{0.6715} \\
+		\multirow{2}{*}{CSG-CRN}   & \smash[b]{Unpruned} & \textbf{0.163} & \textbf{0.6817} & \textbf{0.614} & \textbf{0.5149} & \textbf{0.515} & \textbf{0.6642} & \textbf{0.478} & \textbf{0.6660} & \textbf{0.514} & \textbf{0.7797} & \textbf{0.446} & \textbf{0.6715} & 48.0 \\
+		                           & Pruned              & \textbf{0.152} & \textbf{0.6878} & \textbf{0.594} & \textbf{0.5242} & \textbf{0.505} & \textbf{0.6619} & \textbf{0.443} & \textbf{0.6670} & \textbf{0.510} & \textbf{0.7790} & \textbf{0.430} & \textbf{0.6737} & 24.6 \\
 		\hline
-		CSG-Stump & 0.499 & 0.4465 & 1.008 & 0.4623 & 0.627 & 0.6503 & 1.201 & 0.5217 & 0.760 & 0.7474 & 0.806 & 0.5728 \\
+		\multirow{2}{*}{CSG-Stump} & \smash[b]{Unpruned} & 0.499 & 0.4465 & 1.008 & 0.4623 & 0.627 & 0.6503 & 1.201 & 0.5217 & 0.760 & 0.7474 & 0.806 & 0.5728 & 207.2 \\
+		                           & Pruned              & 0.562 & 0.4651 & 3.433 & 0.4856 & 0.867 & 0.6425 & 2.105 & 0.5645 & 1.348 & 0.7548 & 1.540 & 0.5892 & 20.4 \\
 		\hline
 	\end{tabular}
 	\end{adjustbox}
@@ -1137,36 +1141,41 @@ Tests were also run for unseen shape categories using the three ModelNet40 categ
 		\includegraphics[width=0.7586\linewidth]{Images/Prior Work ModelNet40 Renders/Stairs UCSG-Net.png}
 		\caption{\adjustbox{scale=0.90}{UCSG-Net}}
 	\end{subfigure}
-	\caption{Comparison of model output on the unseen ModelNet40 categories.}
+	\caption{Comparison of model output on the unseen ModelNet40 categories. with pruning enabled.}
 	\label{fig:prior_work_unseen_renders}
 \end{figure}
 
 \begin{table}[!htb]
 	\centering
 %	\singlespace
-	\caption{Performance comparison of models on the ModelNet40 categories.}
+	\caption{Performance comparison of models on the ModelNet40 categories. Accuracy metrics and average number of output primitives are listed with and without pruning applied.}
 	\label{tab:prior_work_unseen_comparison}
 %	\footnotesize
 	\setlength{\tabcolsep}{3pt}
 	\setcellgapes{4pt}
 	\makegapedcells
 	\renewcommand{\bfdefault}{b}
-	\begin{adjustbox}{scale=0.785}
-	\begin{tabular}{|l|r|r|r|r|r|r|r|r|r|r|r|r|}
+	\begin{adjustbox}{scale=0.705}
+	\begin{tabular}{|l|l|r|r|r|r|r|r|r|r|r|r|r|r|r|}
 		\hline
-		\multicolumn{1}{|c|}{\multirowcell{2}{Model}} & \multicolumn{3}{c|}{Person} & \multicolumn{3}{c|}{Sink} & \multicolumn{3}{c|}{Stairs} & \multicolumn{3}{c|}{All} \\
-		\cline{2-13}
-		                       & \makecell{CD} & \makecell{EMD} & \makecell{IoU} & \makecell{CD} & \makecell{EMD} & \makecell{IoU} & \makecell{CD} & \makecell{EMD} & \makecell{IoU} & \makecell{CD} & \makecell{EMD} & \makecell{IoU} \\
+		\multicolumn{1}{|c|}{\multirowcell{2}{Model}} & \multicolumn{1}{c|}{\multirowcell{2}{Pruning}} & \multicolumn{3}{c|}{Person} & \multicolumn{3}{c|}{Sink} & \multicolumn{3}{c|}{Stairs} & \multicolumn{3}{c|}{All} & \multicolumn{1}{c|}{\multirowcell{2}{\#Prims}} \\
+		\cline{3-14}
+		                       & & \makecell{CD} & \makecell{EMD} & \makecell{IoU} & \makecell{CD} & \makecell{EMD} & \makecell{IoU} & \makecell{CD} & \makecell{EMD} & \makecell{IoU} & \makecell{CD} & \makecell{EMD} & \makecell{IoU} & \\
 		\Xhline{1pt}
-		CSG-CRN   & \textbf{0.650}  & \textbf{31.45}  & \textbf{0.4863} & \textbf{0.851}  & \textbf{32.36}  & \textbf{0.3863} & \textbf{1.035}  & \textbf{38.52}  & \textbf{0.3231} & \textbf{0.859}  & \textbf{34.30}  & \textbf{0.3923} \\
+		\multirow{2}{*}{CSG-CRN}   & \smash[b]{Unpruned} & \textbf{0.726}  & \textbf{35.34}  & \textbf{0.4764} & \textbf{0.881}  & \textbf{33.74}  & \textbf{0.3708} & \textbf{1.083}  & \textbf{39.76}  & \textbf{0.3222} & \textbf{0.909}  & \textbf{36.35}  & \textbf{0.3836} & 48.0 \\
+		                           & Pruned              & \textbf{0.650}  & \textbf{31.45}  & \textbf{0.4863} & \textbf{0.851}  & \textbf{32.36}  & \textbf{0.3863} & \textbf{1.035}  & \textbf{38.52}  & \textbf{0.3231} & \textbf{0.859}  & \textbf{34.30}  & \textbf{0.3923} & 26.7 \\
 		\hline
-		SuperDec  & 0.958           & 41.89           & 0.4211          & 1.190           & 37.89           & 0.3085          & 1.435           & 46.83           & 0.2834          & 1.211           & 42.23           & 0.3317          \\
+		\multirow{2}{*}{SuperDec}  & \smash[b]{Unpruned} & 0.958           & 41.89           & 0.4211          & 1.190           & 37.89           & 0.3085          & 1.435           & 46.83           & 0.2834          & 1.211           & 42.23           & 0.3317          & 6.6 \\
+		                           & Pruned              & 2.606           & 39.52           & 0.4234          & 25.975          & 69.41           & 0.3205          & 29.186          & 70.18           & 0.2924          & 20.445          & 61.14           & 0.3399          & 3.9 \\
 		\hline
-		CAPRI-Net & 1.973           & 56.42           & 0.3670          & 1.639           & 41.09           & 0.3316          & 4.306           & 67.47           & 0.2250          & 2.687           & 54.89           & 0.3036          \\
+		\multirow{2}{*}{CAPRI-Net} & \smash[b]{Unpruned} & 1.973           & 56.42           & 0.3670          & 1.639           & 41.09           & 0.3316          & 4.306           & 67.47           & 0.2250          & 2.687           & 54.89           & 0.3036          & 64.0 \\
+		                           & Pruned              & 10.648          & 53.81           & 0.3178          & 24.677          & 81.76           & 0.2947          & 44.450          & 111.24          & 0.1124          & 24.950          & 79.77           & 0.2362          & 12.6 \\
 		\hline
-		BSP-Net   & 2.810           & 74.43           & 0.2940          & 2.823           & 61.83           & 0.2577          & 5.297           & 85.47           & 0.1812          & 3.703           & 73.88           & 0.2407          \\
+		\multirow{2}{*}{BSP-Net}   & \smash[b]{Unpruned} & 2.810           & 74.43           & 0.2940          & 2.823           & 61.83           & 0.2577          & 5.297           & 85.47           & 0.1812          & 3.703           & 73.88           & 0.2407          & 256.0 \\
+		                           & Pruned              & 1.857           & 53.35           & 0.3685          & 1.707           & 44.24           & 0.2992          & 2.885           & 61.87           & 0.2263          & 2.171           & 53.14           & 0.2929          & 22.1 \\
 		\hline
-		UCSG-Net  & 3.180           & 66.72           & 0.2856          & 3.383           & 60.97           & 0.2568          & 8.354           & 91.42           & 0.1726          & 5.101           & 73.49           & 0.2350          \\
+		\multirow{2}{*}{UCSG-Net}  & \smash[b]{Unpruned} & 3.180           & 66.72           & 0.2856          & 3.383           & 60.97           & 0.2568          & 8.354           & 91.42           & 0.1726          & 5.101           & 73.49           & 0.2350          & 64.0 \\
+		                           & Pruned              & 6.523           & 53.28           & 0.3035          & 19.889          & 60.34           & 0.2412          & 34.812          & 94.43           & 0.1379          & 19.099          & 67.07           & 0.2221          & 5.8 \\
 		\hline
 	\end{tabular}
 	\end{adjustbox}
@@ -1176,7 +1185,7 @@ Tests were also run for unseen shape categories using the three ModelNet40 categ
 \section{Discussion}
 \label{chap:discussion}
 
-This section summarizes the main insights gained from Section~\ref{chap:experiments_and_results}. Our results from the experiment in Section~\ref{sec:prims_per_cascade_experiment} are summarized in Figure~\ref{fig:prims_per_cascade_comparison}. This result proves our hypothesis that cascaded refinement networks are an effective strategy for structured 3D reconstruction tasks. The same network architecture performs significantly better in a cascaded refinement configuration as opposed to the traditional end-to-end feedforward configuration.
+This section summarizes the main insights gained from Section~\ref{chap:experiments_and_results}. Our results from the experiment in Section~\ref{sec:prims_per_cascade_experiment} are summarized in Figure~\ref{fig:prims_per_cascade_comparison}. We proved the efficacy of the cascaded refinement strategy for structured 3D reconstruction tasks. The same network architecture performs significantly better in a cascaded refinement configuration as opposed to the traditional end-to-end feedforward configuration.
 
 \begin{figure}[!htb]
 	\centering
@@ -1189,8 +1198,8 @@ The experiment in Section~\ref{sec:prior_work_comparison} further demonstrates t
 
 \begin{figure}[!htb]
 	\centering
-	\includegraphics[width=0.7\textwidth]{Images/Prior Work Seen Comparison.png}
-	\caption{Bar graph of the data in Table~\ref{tab:prior_work_seen_comparison} comparing model performance on seen shape categories. Lower is better for CD and EMD. Higher is better for IoU.}
+	\includegraphics[width=0.7\textwidth]{Images/Prior Work Seen Comparison Pruned.png}
+	\caption{Bar graph of the data in Table~\ref{tab:prior_work_seen_comparison} comparing model performance on seen shape categories with pruning enabled. Lower is better for CD and EMD. Higher is better for IoU.}
 	\label{fig:prior_work_seen_comparison}
 \end{figure}
 
@@ -1198,8 +1207,8 @@ Figure~\ref{fig:prior_work_unseen_comparison} shows the performance comparison o
 
 \begin{figure}[!htb]
 	\centering
-	\includegraphics[width=0.7\textwidth]{Images/Prior Work Unseen Comparison.png}
-	\caption{Bar graph of the data in Table~\ref{tab:prior_work_unseen_comparison} comparing model performance on unseen shape categories. Lower is better for CD and EMD. Higher is better for IoU.}
+	\includegraphics[width=0.7\textwidth]{Images/Prior Work Unseen Comparison Pruned.png}
+	\caption{Bar graph of the data in Table~\ref{tab:prior_work_unseen_comparison} comparing model performance on unseen shape categories with pruning enabled. Lower is better for CD and EMD. Higher is better for IoU.}
 	\label{fig:prior_work_unseen_comparison}
 \end{figure}
 
